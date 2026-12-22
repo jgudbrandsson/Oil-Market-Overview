@@ -173,10 +173,44 @@ footer p { margin: 0; max-width: 100ch; }
         <div class="tablewrap"><table id="inv-table"></table></div>
       </details>
     </section>
+
+    <section class="panel" aria-labelledby="p-sup">
+      <div class="ph">
+        <h3 id="p-sup">Future supply<small>6–12 months out</small></h3>
+        <span class="badge" id="b-supply"><span class="dot"></span><span></span></span>
+      </div>
+      <div class="stale-note" id="n-supply" hidden></div>
+      <p class="question">Rigs lead production by 6–12 months. Falling rigs now mean less US crude next year.</p>
+      <div class="tiles" id="sup-tiles"></div>
+      <div class="multi two">
+        <div class="chartbox">
+          <h4>US oil rigs <span>count · monthly average · 3 years</span></h4>
+          <div class="chart" id="c-rigs"></div>
+        </div>
+        <div class="chartbox">
+          <h4>US crude production <span>million b/d · weekly</span></h4>
+          <div class="chart" id="c-prod"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="p-pos">
+      <div class="ph">
+        <h3 id="p-pos">Positioning<small>how much is speculation</small></h3>
+        <span class="badge" id="b-positioning"><span class="dot"></span><span></span></span>
+      </div>
+      <div class="stale-note" id="n-positioning" hidden></div>
+      <p class="question">Managed money net long as a share of open interest. Extremes in either direction mean the move is crowded.</p>
+      <div class="tiles" id="pos-tiles"></div>
+      <div class="chartbox">
+        <h4>Managed money net, WTI <span>% of open interest · weekly · 2 years</span></h4>
+        <div class="chart" id="c-pos"></div>
+      </div>
+    </section>
   </div>
 
   <footer>
-    <p>Data: EIA spot prices and Weekly Petroleum Status Report. Gasoline is NY Harbor conventional regular, the free daily stand-in for RBOB.</p>
+    <p>Data: EIA spot prices, Weekly Petroleum Status Report and monthly rig count (Baker Hughes, republished by EIA); CFTC Commitments of Traders, disaggregated futures-only, NYMEX WTI. Gasoline is NY Harbor conventional regular, the free daily stand-in for RBOB.</p>
     <p>Each panel's badge compares its newest data point with how often the source publishes. A failed fetch turns only that panel's badge amber.</p>
   </footer>
 </div>
@@ -351,6 +385,31 @@ footer p { margin: 0; max-width: 100ch; }
         const yr = r.length > 52 ? sf(r.at(-1)[1] - r.at(-53)[1], 1) : '–';
         return `<tr><td>${name}</td><td>${nice(r.at(-1)[0])}</td><td>${f1(r.at(-1)[1])}</td><td>${r.length > 1 ? sf(r.at(-1)[1] - r.at(-2)[1], 1) : '–'}</td><td>${yr}</td></tr>`;
       }).join('') + '</tbody>';
+    const rigs = b.supply.rigs, prod = b.supply.production, pos = b.positioning;
+    const sup = [];
+    if (rigs.length) { const r = rigs.at(-1); sup.push({ k: 'US oil rigs', v: String(Math.round(r[1])), u: ` · ${MON[toDate(r[0]).getUTCMonth()]}`, c: r[2] === null ? '' : `${sf(r[2], 0)} in 3 months` }); }
+    else sup.push({ k: 'US oil rigs', v: '–' });
+    if (prod.length) { const p = prod.at(-1), p13 = prod.length > 13 ? prod.at(-14)[1] : null; sup.push({ k: 'US crude production', v: f2(p[1]), u: ' mb/d', c: p13 === null ? '' : `${sf(p[1] - p13)} in 13 wks` }); }
+    else sup.push({ k: 'US crude production', v: '–' });
+    tiles('sup-tiles', sup);
+    if (rigs.length > 1) chart($('c-rigs'), { label: 'US oil rig count, monthly average', x: rigs.map(r => toDate(r[0])), height: 170, markers: rigs.length < 40,
+      series: [{ name: 'Oil rigs', color: 'var(--s1)', values: rigs.map(r => r[1]) }], tfmt: v => String(Math.round(v)) });
+    else empty($('c-rigs'), 'No rig count yet.');
+    if (prod.length > 1) chart($('c-prod'), { label: 'US crude oil production, weekly', x: prod.map(r => toDate(r[0])), height: 170,
+      series: [{ name: 'Production', color: 'var(--s1)', values: prod.map(r => r[1]) }], tfmt: v => f2(v) + ' mb/d' });
+    else empty($('c-prod'), 'No production data yet.');
+
+    if (pos.length) {
+      const now = pos.at(-1)[1], yr = pos.slice(-52).map(r => r[1]);
+      tiles('pos-tiles', [
+        { k: 'MM net, % of OI', v: sf(now, 1), u: '%', c: pos.length > 4 ? `${sf(now - pos.at(-5)[1], 1)} pts in 4 wks` : '' },
+        { k: 'MM net, contracts', v: Math.round(pos.at(-1)[2]).toLocaleString('en-US'), c: `report of ${nice(pos.at(-1)[0])}` },
+        { k: '52-wk range', v: `${f1(Math.min(...yr))} to ${f1(Math.max(...yr))}`, u: '%' },
+      ]);
+    } else tiles('pos-tiles', [{ k: 'MM net, % of OI', v: '–' }]);
+    if (pos.length > 1) chart($('c-pos'), { label: 'Managed money net position as percent of open interest', x: pos.map(r => toDate(r[0])), height: 210, zero: true,
+      series: [{ name: 'MM net', color: 'var(--s1)', values: pos.map(r => r[1]), area: true }], tfmt: v => sf(v, 1) + '%' });
+    else empty($('c-pos'), 'No COT reports yet.');
     $('board').hidden = false;
   }
 

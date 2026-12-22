@@ -1,0 +1,14 @@
+[Unit]
+Description=oil-dash: CFTC COT schedule
+
+[Timer]
+# Published Friday 15:30 ET for the Tuesday before. Saturday catches a late
+# release (shutdown backlog, holiday weeks); upserts make reruns harmless.
+OnCalendar=Fri 17:00 America/New_York
+OnCalendar=Sat 12:00 America/New_York
+# Run on boot if the Pi was off at a scheduled time
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

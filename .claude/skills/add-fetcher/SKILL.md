@@ -5,7 +5,7 @@ description: Add a new data source fetcher to oil-dash (e.g. CFTC COT, Baker Hug
 
 # Add a fetcher
 
-Reference implementation: `oildash/fetchers/eia.py`. Copy its shape; don't invent a new one.
+Reference implementations: `oildash/fetchers/eia.py` (one request per series) and `oildash/fetchers/cftc.py` (one request returns every series as columns). Copy the closer one; don't invent a new shape.
 
 ## Steps
 
@@ -24,6 +24,17 @@ Reference implementation: `oildash/fetchers/eia.py`. Copy its shape; don't inven
 5. **Tests** `tests/test_<source>.py`, mirroring `tests/test_eia.py`: parse happy path, nulls/gaps, format change raises, one failing series doesn't block others, rerun is idempotent, failed write leaves no partial data, no secret in `fetch_log`.
 6. **systemd.** Add `systemd/oil-fetch-<source>.service` + `.timer` copied from the EIA pair. Timer: schedule from `DESIGN.md` §8, `Persistent=true`, timezone `America/New_York`.
 7. **Docs.** Update `DESIGN.md` §2 (series table) and §8 (schedule) if they changed; add the timer to the README install block.
+
+## Before picking a source
+
+- Check whether an official source already republishes the data (EIA republishes Baker Hughes' rig count monthly). A new series in `config.toml` on an existing fetcher beats a new fragile scraper. Ask the owner when that trades freshness for robustness (#4 did: monthly EIA over weekly XLSX).
+- Monthly series are often published 1–2 months late. The trailing window must still reach them: `eia.window_start` keeps 12 months for `M`, and `web.MAX_AGE_DAYS["M"]` allows about 90 days. Add a test with a realistic lag.
+
+## One request, many series (`cftc.py`)
+
+- Fetch once per run; if that fails, `finish_run` with `fetch failed: …` (names no series, so every panel on the source shows it) and return `{"all": error}`.
+- Parse each series from the shared rows in its own `try`. `source_id` is the column name, so a renamed column fails only that series.
+- Socrata APIs (CFTC): filter with `$where` on the contract and the window, `$order` by date, page with `$limit`/`$offset`. Values arrive as strings; dates as `YYYY-MM-DDT00:00:00.000`.
 
 ## Curve fetchers (`eia_curve.py`, `yahoo.py`)
 

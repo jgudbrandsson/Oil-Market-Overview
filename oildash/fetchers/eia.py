@@ -69,10 +69,12 @@ def parse(payload: dict[str, Any], series_key: str) -> tuple[list[tuple[str, str
 
 
 def window_start(start: str, frequency: str) -> str:
-    """First obs_date to keep. Monthly and annual periods are stored as the first
-    day of the period, so the period that contains `start` is kept too."""
+    """First obs_date to keep. Monthly series are published 1-2 months late (the
+    rig count, for one), so they keep the 12 months before `start`; they are a
+    few rows a year. Annual periods are stored as 1 January, so the year that
+    contains `start` is kept."""
     if frequency == "M":
-        return start[:7] + "-01"
+        return f"{int(start[:4]) - 1:04d}-{start[5:7]}-01"
     if frequency == "A":
         return start[:4] + "-01-01"
     return start

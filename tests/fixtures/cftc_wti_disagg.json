@@ -1,0 +1,5 @@
+[
+  {"id": "261202067651F", "market_and_exchange_names": "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE", "report_date_as_yyyy_mm_dd": "2026-12-01T00:00:00.000", "cftc_contract_market_code": "067651", "open_interest_all": "1912345", "m_money_positions_long_all": "201234", "m_money_positions_short_all": "98765"},
+  {"id": "261209067651F", "market_and_exchange_names": "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE", "report_date_as_yyyy_mm_dd": "2026-12-08T00:00:00.000", "cftc_contract_market_code": "067651", "open_interest_all": "1923456", "m_money_positions_long_all": "195432", "m_money_positions_short_all": ""},
+  {"id": "261216067651F", "market_and_exchange_names": "WTI-PHYSICAL - NEW YORK MERCANTILE EXCHANGE", "report_date_as_yyyy_mm_dd": "2026-12-15T00:00:00.000", "cftc_contract_market_code": "067651", "open_interest_all": "1934567", "m_money_positions_long_all": "188321", "m_money_positions_short_all": "104321"}
+]
