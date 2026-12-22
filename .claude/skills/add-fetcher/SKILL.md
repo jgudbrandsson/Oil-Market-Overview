@@ -27,7 +27,8 @@ Reference implementations: `oildash/fetchers/eia.py` (one request per series) an
 
 ## Before picking a source
 
-- Check whether an official source already republishes the data (EIA republishes Baker Hughes' rig count monthly). A new series in `config.toml` on an existing fetcher beats a new fragile scraper. Ask the owner when that trades freshness for robustness (#4 did: monthly EIA over weekly XLSX).
+- Check whether an official source already republishes the data; a new series on an existing fetcher beats a new scraper. But **check the republished series is still updated** before building on it: EIA's rig count republication had stopped in Feb 2026, which #4 only found on the Pi and then had to replace with Baker Hughes. A one-off look at the latest date costs nothing.
+- When the source is unreachable from the build container, inspect it on the Pi first (a read-only stdlib script the owner pastes) before writing the parser.
 - Monthly series are often published 1–2 months late. The trailing window must still reach them: `eia.window_start` keeps 12 months for `M`, and `web.MAX_AGE_DAYS["M"]` allows about 90 days. Add a test with a realistic lag.
 
 ## One request, many series (`cftc.py`)
@@ -35,6 +36,13 @@ Reference implementations: `oildash/fetchers/eia.py` (one request per series) an
 - Fetch once per run; if that fails, `finish_run` with `fetch failed: …` (names no series, so every panel on the source shows it) and return `{"all": error}`.
 - Parse each series from the shared rows in its own `try`. `source_id` is the column name, so a renamed column fails only that series.
 - Socrata APIs (CFTC): filter with `$where` on the contract and the window, `$order` by date, page with `$limit`/`$offset`. Values arrive as strings; dates as `YYYY-MM-DDT00:00:00.000`.
+
+## Sites without an API (`bakerhughes.py`)
+
+- Find the download by link text, not URL: static-file links change every release.
+- If the site refuses Python (403 even with browser headers) but serves `curl`, call `curl` through `subprocess` with browser headers. No new Python dependency; `curl` ships with Raspberry Pi OS.
+- XLSX with the standard library: `zipfile` + `xml.etree`. Resolve the sheet through `xl/_rels/workbook.xml.rels`, find the header row by name, and stream rows with `iterparse` + `row.clear()` (the rig sheet is 40–80 MB of XML). Dates are Excel serials (`1899-12-30` + days).
+- Tests build small workbooks with the same structure in code (binary fixtures of 8 MB don't belong in git); save the HTML link list as a fixture.
 
 ## Curve fetchers (`eia_curve.py`, `yahoo.py`)
 

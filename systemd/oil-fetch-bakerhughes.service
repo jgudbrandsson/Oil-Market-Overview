@@ -1,0 +1,11 @@
+[Unit]
+Description=oil-dash: fetch Baker Hughes weekly US oil rig count
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=oildash
+WorkingDirectory=/opt/oil-dash
+StateDirectory=oil-dash
+ExecStart=/opt/oil-dash/.venv/bin/python -m oildash fetch bakerhughes --days 45
