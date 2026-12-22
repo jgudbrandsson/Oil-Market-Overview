@@ -83,6 +83,23 @@ def test_fetch_series_paginates():
     assert [r[1] for r in rows] == ["2026-01-02", "2026-01-01"]
 
 
+def test_fetch_series_keeps_only_the_window():
+    # The seriesid route ignores `start` and sends the full history.
+    payload = fixture("eia_rwtc_daily.json")  # 2026-09-28 .. 2026-10-01
+    rows = eia.fetch_series(WTI, "k", "2026-09-30", lambda url, params: payload)
+    assert [r[1] for r in rows] == ["2026-10-01", "2026-09-30"]
+
+
+@pytest.mark.parametrize("start, frequency, expected", [
+    ("2026-11-21", "D", "2026-11-21"),
+    ("2026-11-21", "W", "2026-11-21"),
+    ("2026-11-21", "M", "2026-11-01"),
+    ("2026-11-21", "A", "2026-01-01"),
+])
+def test_window_start(start, frequency, expected):
+    assert eia.window_start(start, frequency) == expected
+
+
 def test_run_writes_rows_and_logs_ok(conn):
     api = fake_api({"PET.RWTC.D": fixture("eia_rwtc_daily.json"),
                     "PET.WCESTUS1.W": fixture("eia_wcestus1_weekly.json")})
