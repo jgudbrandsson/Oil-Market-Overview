@@ -32,10 +32,10 @@ Tests pass, the change fits C1–C6, and `DESIGN.md` is updated if the schema, s
 
 ## CI
 
-`.github/workflows/ci.yml` runs `ruff check .` and `pytest` on Python 3.11 (Pi OS bookworm) and 3.13 (trixie) for every PR and every push to `main`. Before pushing:
+`.github/workflows/ci.yml` runs `ruff check .`, `shellcheck deploy/*.sh` and `pytest` on Python 3.11 (Pi OS bookworm) and 3.13 (trixie) for every PR and every push to `main`. Before pushing:
 
 ```sh
-pip install -e '.[dev]' && ruff check . && pytest -q
+pip install -e '.[dev]' && ruff check . && shellcheck deploy/*.sh && pytest -q
 ```
 
 After opening a PR, subscribe to its activity. A red check on your own PR is yours to fix and push: find the root cause, never skip or disable a test, and never re-run a job hoping it passes. A PR is done when CI is green on its latest commit.
@@ -57,5 +57,7 @@ Current skills: `add-fetcher` (new data source), `add-panel` (new or changed boa
 ## Talking to the owner
 
 Whenever you tell the owner to merge a PR, explain in plain words what merging it does: what lands on `main`, what changes on the Pi or in future sessions, which issues close, and whether it can be undone.
+
+Merging to `main` deploys to the Pi: once CI passes, it moves the `deploy` branch, and the Pi pulls it within about 15 minutes (`deploy/pi-deploy.sh`). Say so when you explain a merge. New systemd units are not installed automatically; say when a PR needs a manual step on the Pi.
 
 When comparing options, include a rough Claude token estimate for each: building it, and ongoing upkeep. Give ranges, and say what drives the number (session length, files read, retries).

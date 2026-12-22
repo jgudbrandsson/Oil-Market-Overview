@@ -1,0 +1,10 @@
+[Unit]
+Description=oil-dash: deploy the latest CI-passed commit
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root: it checks out /opt/oil-dash, copies changed unit files and restarts
+# services. The smoke test inside runs as the oildash user.
+ExecStart=/opt/oil-dash/deploy/pi-deploy.sh
