@@ -33,4 +33,19 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e '.[dev]'
       - run: ruff check --output-format=github .
+      - run: shellcheck deploy/*.sh
       - run: pytest -q
+
+  # Moves the `deploy` branch to every main commit that passed the checks.
+  # The Pi pulls that branch (deploy/pi-deploy.sh), so only green code reaches it.
+  promote:
+    name: promote to deploy branch
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: git push --force origin HEAD:refs/heads/deploy

@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 dependencies = []  # fetchers use the standard library only
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "shellcheck-py"]
 
 [tool.setuptools]
 packages = ["oildash", "oildash.fetchers"]

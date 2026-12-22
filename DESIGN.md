@@ -165,6 +165,7 @@ Rule of thumb: a price move backed by backwardation **and** below-band stocks is
 | Source down / format change | That panel goes stale | Per-source process + staleness badge (C6). Fetcher fails loudly in `journalctl`. |
 | Yahoo breaks permanently | Curve shrinks to M1–M4 | EIA futures as the authoritative fallback (§2). |
 | Clock skew after power loss | Wrong `fetched_at` | Cosmetic only — `obs_date` comes from the source, not the clock. |
+| Bad commit reaches the Pi | Board down | Only commits that passed CI reach the `deploy` branch. The Pi smoke-tests each deploy (code imports, DB opens, board answers) and checks out the previous commit if it fails. |
 
 The key insight: the curve history is the only irreplaceable data. Yahoo drops expired contracts and EIA only has M1–M4. That's what the backup exists for.
 
@@ -180,6 +181,7 @@ One service + timer pair per source (C6). Every fetch first syncs tables, views 
 | `oil-fetch-cftc`, `oil-fetch-bakerhughes` | Fri 17:00 | COT, rig count |
 | `oil-fetch-jodi` | 20th of month | JODI |
 | `oil-backup` | Daily 03:00 | Copy to off-SD storage (`OIL_DASH_BACKUP_DIR`) |
+| `oil-deploy` | Every 15 min | Pull the `deploy` branch (moved by CI after green checks on `main`), smoke-test, roll back on failure |
 
 ## 9. Repo layout
 

@@ -25,16 +25,19 @@ sudo systemctl enable --now oil-fetch-eia.timer oil-fetch-eia-curve.timer oil-fe
 
 # First run: a normal fetch (creates /var/lib/oil-dash), then backfill history
 sudo systemctl start oil-fetch-eia.service
-sudo -u oildash env $(sudo cat /etc/oil-dash/env) OIL_DASH_DB=/var/lib/oil-dash/oil.db \
-  .venv/bin/python -m oildash fetch eia --start 2000-01-01
+# (systemd-run reads the key from the file, so it never shows up in `ps`)
+sudo systemd-run --wait --uid=oildash -p EnvironmentFile=/etc/oil-dash/env \
+  -p WorkingDirectory=/opt/oil-dash -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
+  /opt/oil-dash/.venv/bin/python -m oildash fetch eia --start 2000-01-01
 journalctl -u oil-fetch-eia -n 20   # look for failed series ids
 
 # Curve: start capturing today (Yahoo's back months can't be fetched later)
 sudo systemctl start oil-fetch-eia-curve.service oil-fetch-yahoo.service
 journalctl -u oil-fetch-yahoo -n 20  # look for failed contracts
 # EIA contracts 1-4 have history back to 1983
-sudo -u oildash env $(sudo cat /etc/oil-dash/env) OIL_DASH_DB=/var/lib/oil-dash/oil.db \
-  .venv/bin/python -m oildash fetch eia-curve --start 1983-04-01
+sudo systemd-run --wait --uid=oildash -p EnvironmentFile=/etc/oil-dash/env \
+  -p WorkingDirectory=/opt/oil-dash -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
+  /opt/oil-dash/.venv/bin/python -m oildash fetch eia-curve --start 1983-04-01
 ```
 
 Backup (the curve history exists nowhere else). Point it at a folder on a USB
@@ -58,6 +61,23 @@ sudo systemctl enable --now oil-dash-web
 # Reachable only from your tailnet, over HTTPS, at https://<pi-name>.<tailnet>.ts.net/
 sudo tailscale serve --bg 8710
 ```
+
+Auto-deploy. After every merge to `main` that passes CI, GitHub moves the
+`deploy` branch. The Pi checks it every 15 minutes, switches to the new commit,
+checks that the code loads and the board answers, and goes back to the previous
+commit if not:
+
+```sh
+sudo cp systemd/oil-deploy.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now oil-deploy.timer
+journalctl -u oil-deploy -n 20      # what was deployed, or why it rolled back
+```
+
+Changed unit files are copied over automatically; new ones (a new fetcher's
+timer, say) are only listed in that log, and you install them by hand as above.
+To undo a deploy, revert the PR on GitHub: the revert goes through CI and
+deploys like any other change.
 
 The server binds to localhost and only reads the database. If the health
 pipeline already uses `tailscale serve` on `/`, add `--set-path=/oil` instead.

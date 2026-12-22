@@ -58,4 +58,6 @@ Current skills: `add-fetcher` (new data source), `add-panel` (new or changed boa
 
 Whenever you tell the owner to merge a PR, explain in plain words what merging it does: what lands on `main`, what changes on the Pi or in future sessions, which issues close, and whether it can be undone.
 
+Merging to `main` deploys to the Pi: once CI passes, it moves the `deploy` branch, and the Pi pulls it within about 15 minutes (`deploy/pi-deploy.sh`). Say so when you explain a merge. New systemd units are not installed automatically; say when a PR needs a manual step on the Pi.
+
 When comparing options, include a rough Claude token estimate for each: building it, and ongoing upkeep. Give ranges, and say what drives the number (session length, files read, retries).
