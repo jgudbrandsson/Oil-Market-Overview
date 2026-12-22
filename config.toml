@@ -61,3 +61,44 @@ source = "eia"
 source_id = "PET.WDISTUS1.W"
 unit = "kbbl"
 frequency = "W"
+
+# Supply: weekly field production (the rig count's payoff, 6-12 months later).
+[[series]]
+key = "us_crude_prod"
+source = "eia"
+source_id = "PET.WCRFPUS2.W"
+unit = "kbbl/d"
+frequency = "W"
+
+# Oil rigs: Baker Hughes' count, as EIA republishes it (monthly average, 1-2
+# months' lag). Chosen over Baker Hughes' own weekly XLSX, whose link and layout
+# change without notice; the rig signal is a 3-month change anyway.
+[[series]]
+key = "rigs_oil_us"
+source = "eia"
+source_id = "PET.E_ERTRRO_XR0_NUS_C.M"
+unit = "count"
+frequency = "M"
+
+# CFTC disaggregated futures-only, NYMEX WTI (067651). source_id is the
+# report column; the contract code is in oildash/fetchers/cftc.py.
+[[series]]
+key = "cot_wti_mm_long"
+source = "cftc"
+source_id = "m_money_positions_long_all"
+unit = "contracts"
+frequency = "W"
+
+[[series]]
+key = "cot_wti_mm_short"
+source = "cftc"
+source_id = "m_money_positions_short_all"
+unit = "contracts"
+frequency = "W"
+
+[[series]]
+key = "cot_wti_oi"
+source = "cftc"
+source_id = "open_interest_all"
+unit = "contracts"
+frequency = "W"

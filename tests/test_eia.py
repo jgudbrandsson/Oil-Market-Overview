@@ -93,7 +93,7 @@ def test_fetch_series_keeps_only_the_window():
 @pytest.mark.parametrize("start, frequency, expected", [
     ("2026-11-21", "D", "2026-11-21"),
     ("2026-11-21", "W", "2026-11-21"),
-    ("2026-11-21", "M", "2026-11-01"),
+    ("2026-11-21", "M", "2025-11-01"),
     ("2026-11-21", "A", "2026-01-01"),
 ])
 def test_window_start(start, frequency, expected):

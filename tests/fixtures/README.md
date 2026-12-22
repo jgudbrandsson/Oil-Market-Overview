@@ -11,6 +11,16 @@ Replace them with real captured responses on the Pi:
 curl -s "https://api.eia.gov/v2/seriesid/PET.RWTC.D?api_key=$EIA_API_KEY&start=2026-09-28" > eia_rwtc_daily.json
 ```
 
+CFTC (no key), the disaggregated futures-only report for NYMEX WTI:
+
+```sh
+curl -s "https://publicreporting.cftc.gov/resource/72hh-3qpy.json?\$where=cftc_contract_market_code='067651'%20AND%20report_date_as_yyyy_mm_dd%3E='2026-12-01T00:00:00'&\$order=report_date_as_yyyy_mm_dd" > cftc_wti_disagg.json
+```
+
+`cftc_wti_disagg.json` is hand-written too (the 8 Dec short figure is blank on
+purpose, to test gaps); a captured file has many more columns, which the parser
+ignores.
+
 Before committing a captured file, remove `api_key` from its `request.params`
 block if EIA echoes it back.
 

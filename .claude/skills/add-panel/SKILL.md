@@ -16,8 +16,9 @@ The board is one page (`dashboard/index.html`) fed by one JSON route (`/api/boar
 5. **Page.** In `dashboard/index.html`:
    - copy the panel's section from `docs/mockup.html` (header with `id="b-<panel>"` badge and `id="n-<panel>"` note);
    - render it in `render(b)` with `tiles(...)` and `chart(...)`; handle "no data yet" with `empty(...)`;
+   - monthly series: `markers: true` while there are under about 40 points, and say "monthly" in the chart's subtitle;
    - colors only from tokens (`--s1..--s3` for series, never status colors for series); one y-axis per chart; legend when 2+ series.
-6. **Tests** in `tests/test_web.py`: the JSON shape, unit conversion, stale when a series is missing.
+6. **Tests** in `tests/test_web.py`: the JSON shape, unit conversion, stale when a series is missing. Add a test that a failed run of the panel's source stales only that panel (`test_cftc_failure_only_stales_positioning`).
 7. **Look at it.** Seed a scratch DB with a year of made-up rows, run `OIL_DASH_DB=<scratch> python3 -m oildash serve`, screenshot desktop and 400px wide with Playwright (Chromium at `/opt/pw-browsers`). Check: no horizontal overflow at 400px, labels don't collide, no console errors. Don't commit the scratch DB.
 8. **Docs.** If the panel adds a view or changes the layout, update `DESIGN.md` §5–6.
 

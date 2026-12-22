@@ -23,17 +23,24 @@ PANELS = {
     "inventories": [
         "crude_stocks_ex_spr", "cushing_stocks", "gasoline_stocks", "distillate_stocks"
     ],
+    "supply": ["rigs_oil_us", "us_crude_prod"],
+    "positioning": ["cot_wti_mm_long", "cot_wti_mm_short", "cot_wti_oi"],
 }
 
 # Oldest acceptable data point, in days, by publication frequency. EIA releases
 # its daily spot prices once a week (Wednesday, data through about Monday), so a
 # healthy daily series is up to 9 days old the morning before a release, plus a
 # holiday. Weekly stocks end on a Friday and come out the next Wednesday: up to
-# 12 days old before the following release, plus a holiday delay.
-MAX_AGE_DAYS = {"D": 10, "W": 14, "M": 45}
+# 12 days old before the following release, plus a holiday delay. COT is dated
+# Tuesday and published Friday: 10 days old before the next report. Monthly
+# series are dated the 1st of the month and EIA republishes the rig count 1-2
+# months later, so a healthy one can be about 90 days old.
+MAX_AGE_DAYS = {"D": 10, "W": 14, "M": 95}
 
 PRICE_DAYS = 365
 STOCK_DAYS = 371  # 53 weeks, so the 1-year-ago week is included
+RIG_DAYS = 3 * 366  # monthly, so a longer view
+COT_DAYS = 2 * 371  # two years of weekly reports
 
 
 def _rows(conn: sqlite3.Connection, sql: str, *params) -> list[tuple]:
@@ -112,6 +119,26 @@ def board(conn: sqlite3.Connection, today: date) -> dict:
                 stock_from,
             )
         ]
+    rigs = _rows(
+        conn,
+        "SELECT obs_date, rigs, change_3m FROM v_rigs WHERE obs_date >= ? ORDER BY obs_date",
+        (today - timedelta(days=RIG_DAYS)).isoformat(),
+    )
+    production = [
+        [d, v / 1000]  # kbbl/d -> million b/d
+        for d, v in _rows(
+            conn,
+            """SELECT obs_date, value FROM observations
+               WHERE series_key = 'us_crude_prod' AND obs_date >= ? ORDER BY obs_date""",
+            stock_from,
+        )
+    ]
+    cot = _rows(
+        conn,
+        """SELECT obs_date, mm_net_pct_oi, mm_net, mm_long, mm_short FROM v_cot_mm_net
+           WHERE obs_date >= ? ORDER BY obs_date""",
+        (today - timedelta(days=COT_DAYS)).isoformat(),
+    )
     return {
         "today": today.isoformat(),
         "panels": {name: freshness(conn, keys, today) for name, keys in PANELS.items()},
@@ -120,6 +147,8 @@ def board(conn: sqlite3.Connection, today: date) -> dict:
             "crack": [list(r) for r in crack],
         },
         "inventories": stocks,
+        "supply": {"rigs": [list(r) for r in rigs], "production": production},
+        "positioning": [list(r) for r in cot],
     }
 
 

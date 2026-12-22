@@ -90,6 +90,47 @@ def test_stocks_are_in_million_barrels(db_path):
     ]
 
 
+def test_supply_panel_rigs_change_and_production_units(db_path):
+    write(db_path, [
+        ("rigs_oil_us", "2026-06-01", 420), ("rigs_oil_us", "2026-07-01", 415),
+        ("rigs_oil_us", "2026-08-01", 410), ("rigs_oil_us", "2026-09-01", 404),
+        ("us_crude_prod", "2026-09-26", 13512),
+    ])
+    b = board(db_path, date(2026, 10, 3))
+    assert b["supply"]["rigs"][0] == ["2026-06-01", 420.0, None]  # nothing 3 months earlier
+    assert b["supply"]["rigs"][-1] == ["2026-09-01", 404.0, -16.0]
+    assert b["supply"]["production"] == [["2026-09-26", pytest.approx(13.512)]]
+    assert b["panels"]["supply"]["status"] == "fresh"
+
+
+def test_monthly_rig_count_two_months_late_is_fresh(db_path):
+    # EIA republishes Baker Hughes' October average in December.
+    write(db_path, [("rigs_oil_us", "2026-10-01", 404), ("us_crude_prod", "2026-12-18", 13500)])
+    assert board(db_path, date(2026, 12, 22))["panels"]["supply"]["status"] == "fresh"
+
+
+def test_cftc_failure_only_stales_positioning(db_path):
+    write(db_path, price_rows("2026-10-01") + [("cot_wti_mm_long", "2026-09-29", 1)])
+    conn = db.connect(db_path)
+    db.finish_run(conn, db.start_run(conn, "cftc"), 0, "fetch failed: cannot reach host")
+    conn.close()
+    panels = board(db_path, date(2026, 10, 3))["panels"]
+    assert panels["positioning"]["status"] == "stale"
+    assert panels["positioning"]["errors"][0]["source"] == "cftc"
+    assert panels["price"] == {
+        "status": "fresh", "through": "2026-10-01", "stale_series": [], "errors": []
+    }
+
+
+def test_positioning_rows(db_path):
+    write(db_path, [("cot_wti_mm_long", "2026-09-29", 200000),
+                    ("cot_wti_mm_short", "2026-09-29", 100000),
+                    ("cot_wti_oi", "2026-09-29", 2000000)])
+    b = board(db_path, date(2026, 10, 3))
+    assert b["positioning"] == [["2026-09-29", 5.0, 100000.0, 200000.0, 100000.0]]
+    assert b["panels"]["positioning"]["status"] == "fresh"
+
+
 def serve(path):
     server = web.ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(path))
     threading.Thread(target=server.serve_forever, daemon=True).start()

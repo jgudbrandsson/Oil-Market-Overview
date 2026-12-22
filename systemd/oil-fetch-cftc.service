@@ -1,0 +1,11 @@
+[Unit]
+Description=oil-dash: fetch CFTC managed-money positions (WTI)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=oildash
+WorkingDirectory=/opt/oil-dash
+StateDirectory=oil-dash
+ExecStart=/opt/oil-dash/.venv/bin/python -m oildash fetch cftc --days 45
