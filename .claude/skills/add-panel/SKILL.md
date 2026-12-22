@@ -12,11 +12,15 @@ The board is one page (`dashboard/index.html`) fed by one JSON route (`/api/boar
 1. **Data exists?** The series must already be fetched (see the `add-fetcher` skill). Don't add a fetcher inside a panel PR.
 2. **Derived numbers go in a view** in `db/views.sql` (`DROP VIEW IF EXISTS` + `CREATE VIEW`). No maths in Python or JS beyond unit conversion and week-over-week changes.
 3. **Freshness.** Add the panel and its series keys to `PANELS` in `oildash/web.py`. That gives it a badge and scoped error notes for free.
+   - Data outside `observations` (the curve reads `curve_snapshots`) needs its own function returning the same shape (`status`, `through`, `stale_series`, `errors`); see `curve_freshness`. Decide which source failures stale the panel and which only add a note (Yahoo only notes: EIA's M1–M4 still work).
+   - Views that join history on every page load: bound the join by `obs_date` so SQLite range-scans the primary key, and time it on 40+ years of seeded rows (`v_stocks_vs_5y` went from 400 ms to 60 ms). The Pi is 5–10× slower than the build container.
 4. **JSON.** Extend `board()` with the panel's data: lists of `[date, value, ...]` rows, oldest first, limited to the window the chart shows. Convert units here (e.g. kbbl → mb) and say so in a comment.
 5. **Page.** In `dashboard/index.html`:
    - copy the panel's section from `docs/mockup.html` (header with `id="b-<panel>"` badge and `id="n-<panel>"` note);
    - render it in `render(b)` with `tiles(...)` and `chart(...)`; handle "no data yet" with `empty(...)`;
    - monthly series: `markers: true` while there are under about 40 points, and say "monthly" in the chart's subtitle;
+   - gaps are `null`, never 0: `chart()` breaks lines and bands at nulls and leaves them out of the tooltip (a curve shorter than M12, a week with no band yet);
+   - a 5-year band: `band: { lo, avg, hi }` plus the band/average legend from the inventory panel; say in a note when a band is thin or includes an odd year (2020);
    - colors only from tokens (`--s1..--s3` for series, never status colors for series); one y-axis per chart; legend when 2+ series.
 6. **Tests** in `tests/test_web.py`: the JSON shape, unit conversion, stale when a series is missing. Add a test that a failed run of the panel's source stales only that panel (`test_cftc_failure_only_stales_positioning`).
 7. **Look at it.** Seed a scratch DB with a year of made-up rows, run `OIL_DASH_DB=<scratch> python3 -m oildash serve`, screenshot desktop and 400px wide with Playwright (Chromium at `/opt/pw-browsers`). Check: no horizontal overflow at 400px, labels don't collide, no console errors. Don't commit the scratch DB.

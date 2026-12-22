@@ -134,13 +134,14 @@ Daily series: ~15 × 260 trading days × 25 years ≈ 100k rows. Curve: 4 roots 
 |---|---|---|
 | `v_brent_wti` | Brent − WTI | Transatlantic tightness / US export pull |
 | `v_crack_321` | (2 × gasoline × 42 + 1 × ULSD × 42 − 3 × WTI) / 3 | Refinery margin, $/bbl. Note the ×42 gal→bbl conversion |
-| `v_curve_slope` | M1 − M12 (fallback M1 − M4), and as % of M1 | > 0 backwardation = barrels wanted now; < 0 contango = surplus/storage play |
-| `v_stocks_vs_5y` | Weekly stock vs min/avg/max of same ISO week over prior 5 years | Deviation from band matters, level doesn't |
+| `v_curve_slope` | M1 − M12 (fallback M1 − M4), and as % of M1. M12 is the contract 11 months after M1 by delivery month, not the 12th row, so a gap in the strip can't shift the tenor | > 0 backwardation = barrels wanted now; < 0 contango = surplus/storage play |
+| `v_stocks_vs_5y` | Weekly stock vs min/avg/max of same ISO week over prior 5 years. ISO week and year come from the Thursday of the week (bookworm's SQLite has no `%V`); week 53 compares with week 52. Also returns `band_years` (fewer than 5 = short history) and `has_2020` | Deviation from band matters, level doesn't |
 | `v_cot_mm_net` | (MM long − MM short) / open interest | Speculative positioning, normalised |
 | `v_rigs` | US oil rig count, 13-week change (latest count in the week 13 weeks earlier, so holiday-week Thursday releases still match) | Supply pipeline 6–12 months out |
 
 Two known traps to handle in the views, not later:
 - **5-year band and 2020.** As of 2026 data, 2020 has left the 5-year window, but historical views (2021–2025) still include COVID-distorted weeks. Flag it on the chart when 2020 is in the window; don't silently drop it.
+- **Band speed.** The band self-joins weekly history on every page load. The join is also bounded by `obs_date` (6 years), so SQLite range-scans the primary key: about 60 ms for four series with 44 years of history on a laptop, instead of 400 ms.
 - **Spot vs futures dates.** EIA spot lags by a day or two; align on `obs_date`, never on fetch time.
 
 ## 6. How the panels fit together
@@ -148,7 +149,7 @@ Two known traps to handle in the views, not later:
 Price is the output. The other panels explain it:
 
 1. **Price** — WTI, Brent, Brent−WTI, 3-2-1 crack.
-2. **Urgency (curve)** — slope and full curve today vs 1 month / 1 year ago.
+2. **Urgency (curve)** — slope and full curve today vs 1 month / 1 year ago, compared by months ahead (M1…M12) so the shapes line up. Its badge reads `curve_snapshots`: stale after 10 days without a WTI settle. A Yahoo failure shows as a note but doesn't stale it, since EIA's M1–M4 still give a slope. The year-ago curve is M1–M4 only until Yahoo has a year of history.
 3. **Buffer (inventories)** — crude, Cushing, gasoline, distillate vs 5-year band.
 4. **Future supply** — rigs, US production.
 5. **Positioning** — COT managed-money net.
@@ -205,7 +206,7 @@ Each step is usable on its own; stop at any point.
 1. Schema + EIA fetcher + price and inventory panels. Already covers most of the questions.
 2. Curve snapshots (EIA M1–M4, then Yahoo extension). Start early — curve history can't be backfilled, every day not captured is lost.
 3. COT + Baker Hughes rig count + US production.
-4. 5-year bands and staleness badges.
+4. 5-year bands, curve panel and staleness badges. The band needs 6 years of weekly stocks: backfill EIA from 2015 or earlier.
 5. JODI, FRED macro — only if a question needs them.
 
 ## Open decisions (yours)

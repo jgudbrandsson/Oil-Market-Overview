@@ -84,7 +84,9 @@ def test_failed_fetch_is_reported_on_the_panel(db_path):
 def test_stocks_are_in_million_barrels(db_path):
     write(db_path, [("crude_stocks_ex_spr", "2026-09-26", 418412)])
     b = board(db_path, date(2026, 10, 3))
-    assert b["inventories"]["crude_stocks_ex_spr"] == [["2026-09-26", pytest.approx(418.412)]]
+    # [date, level, band min, avg, max, years in band, band includes 2020]; no history -> no band
+    assert b["inventories"]["crude_stocks_ex_spr"] == [
+        ["2026-09-26", pytest.approx(418.412), None, None, None, 0, False]]
     assert b["panels"]["inventories"]["stale_series"] == [
         "cushing_stocks", "gasoline_stocks", "distillate_stocks"
     ]
