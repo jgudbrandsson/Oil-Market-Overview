@@ -39,14 +39,17 @@ JOIN observations s  ON s.obs_date  = l.obs_date AND s.series_key  = 'cot_wti_mm
 JOIN observations oi ON oi.obs_date = l.obs_date AND oi.series_key = 'cot_wti_oi'
 WHERE l.series_key = 'cot_wti_mm_long' AND oi.value > 0;
 
--- Oil rig count and its change over 3 months (the issue's "13 weeks", on
--- monthly data). Rigs lead production by 6-12 months.
+-- US oil rigs (Baker Hughes, weekly) and the change over 13 weeks. Holiday
+-- weeks publish a day or two early, so "13 weeks ago" is the latest count in
+-- the week ending 91 days earlier. Rigs lead production by 6-12 months.
 DROP VIEW IF EXISTS v_rigs;
 CREATE VIEW v_rigs AS
 SELECT r.obs_date,
-       r.value           AS rigs,
-       r.value - p.value AS change_3m
+       r.value AS rigs,
+       r.value - (SELECT p.value FROM observations p
+                  WHERE p.series_key = 'rigs_oil_us_weekly'
+                    AND p.obs_date <= date(r.obs_date, '-91 days')
+                    AND p.obs_date >  date(r.obs_date, '-98 days')
+                  ORDER BY p.obs_date DESC LIMIT 1) AS change_13w
 FROM observations r
-LEFT JOIN observations p
-  ON p.series_key = 'rigs_oil_us' AND p.obs_date = date(r.obs_date, '-3 months')
-WHERE r.series_key = 'rigs_oil_us';
+WHERE r.series_key = 'rigs_oil_us_weekly';

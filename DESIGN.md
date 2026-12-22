@@ -23,10 +23,10 @@ Config UI, audit logs, alerting, ML/forecasting, user accounts, mobile app, real
 
 | Source | What | Cadence / release | Access | Fragility |
 |---|---|---|---|---|
-| EIA API v2 | Spot crude + products, weekly stocks, refinery util, production, NYMEX futures M1–M4, monthly oil rig count (Baker Hughes data, republished) | Daily prices; weekly stocks Wed 10:30 ET (Thu on holiday weeks) | Free key | Low — official |
+| EIA API v2 | Spot crude + products, weekly stocks, refinery util, production, NYMEX futures M1–M4 | Daily prices; weekly stocks Wed 10:30 ET (Thu on holiday weeks) | Free key | Low — official |
 | FRED | Macro joins: broad dollar index, CPI, industrial production | Daily–monthly | Free key | Low |
 | CFTC COT (Socrata API) | Disaggregated futures-only, managed money vs producer/merchant | Fri 15:30 ET for Tuesday data | No key | Low |
-| Baker Hughes | US oil rig count, weekly | Fri 13:00 ET | XLSX download, no API | Medium — URL/format changes. **Not used** (#4): the rig count comes from EIA's monthly republication instead, through the existing EIA fetcher. The signal is a 3-month change read 6–12 months ahead, so weekly adds little and the XLSX link and layout change without notice. |
+| Baker Hughes | US oil rig count, weekly ("North America Rig Count Report" XLSX, sheet *NAM Weekly*; archive file back to 2013) | Fri 13:00 ET | No API. The link changes weekly, so it's found by its text. The site 403s Python's HTTP client but serves `curl`, so downloads go through `curl`. | Medium — link text, sheet/column names or the bot filter can change; only the supply panel goes stale. EIA's monthly republication (`PET.E_ERTRRO_XR0_NUS_C.M`) was tried first and stopped in Feb 2026. |
 | Yahoo Finance (chart endpoint, the one `yfinance` wraps) | Individual contract months (e.g. `CLZ26.NYM`) for the full 12–24 month curve | Daily after settle | Unofficial, no key; called with the standard library | **High** — breaks without notice, expired contracts vanish |
 | JODI | Monthly global stocks/demand by country | Monthly, ~2 month lag | CSV bulk download | Medium |
 
@@ -54,7 +54,7 @@ Not available free: true replenishment lead times, tanker flows (Kpler/Vortexa),
 | CL M1–M12 | Yahoo `CL<month code><yy>.NYM` → `curve_snapshots` (source `yahoo`) | $/bbl |
 | usd_broad | FRED `DTWEXBGS` | index |
 | cot_wti_mm_long, cot_wti_mm_short, cot_wti_oi | CFTC disaggregated futures-only (Socrata dataset `72hh-3qpy`), contract `067651`; `source_id` is the report column | contracts |
-| rigs_oil_us | EIA `PET.E_ERTRRO_XR0_NUS_C.M` (Baker Hughes monthly average, 1–2 months' lag) | count |
+| rigs_oil_us_weekly | Baker Hughes, sum of *NAM Weekly* rows with Country `UNITED STATES`, DrillFor `Oil` (`source_id` = `UNITED STATES\|Oil`) | count |
 
 Start with these. Add series only when a panel needs them.
 
@@ -137,7 +137,7 @@ Daily series: ~15 × 260 trading days × 25 years ≈ 100k rows. Curve: 4 roots 
 | `v_curve_slope` | M1 − M12 (fallback M1 − M4), and as % of M1 | > 0 backwardation = barrels wanted now; < 0 contango = surplus/storage play |
 | `v_stocks_vs_5y` | Weekly stock vs min/avg/max of same ISO week over prior 5 years | Deviation from band matters, level doesn't |
 | `v_cot_mm_net` | (MM long − MM short) / open interest | Speculative positioning, normalised |
-| `v_rigs` | Oil rig count, 3-month change (monthly data) | Supply pipeline 6–12 months out |
+| `v_rigs` | US oil rig count, 13-week change (latest count in the week 13 weeks earlier, so holiday-week Thursday releases still match) | Supply pipeline 6–12 months out |
 
 Two known traps to handle in the views, not later:
 - **5-year band and 2020.** As of 2026 data, 2020 has left the 5-year window, but historical views (2021–2025) still include COVID-distorted weeks. Flag it on the chart when 2020 is in the window; don't silently drop it.
@@ -178,7 +178,7 @@ One service + timer pair per source (C6). Every fetch first syncs tables, views 
 | `oil-fetch-eia` | Mon–Fri 19:00; Wed, Thu 12:00 | Daily spot after NYMEX settle; WPSR stocks (Thursday run covers holiday weeks, upserts make it harmless) |
 | `oil-fetch-eia-curve` | Mon–Fri 19:00 | EIA futures contracts 1–4 |
 | `oil-fetch-yahoo` | Mon–Fri 17:15 | CL contracts M1–M12. In the 17:00–18:00 halt, so the newest bar is the finished day and not the evening session |
-| `oil-fetch-cftc` | Fri 17:00; Sat 12:00 | COT (released Fri 15:30). Saturday catches a late release. The rig count rides on `oil-fetch-eia` |
+| `oil-fetch-cftc`, `oil-fetch-bakerhughes` | Fri 17:00; Sat 12:00 | COT (released Fri 15:30), rig count (Fri 13:00). Saturday catches a late release or retries a failure |
 | `oil-fetch-jodi` | 20th of month | JODI |
 | `oil-backup` | Daily 03:00 | Copy to off-SD storage (`OIL_DASH_BACKUP_DIR`) |
 | `oil-deploy` | Every 15 min | Pull the `deploy` branch (moved by CI after green checks on `main`), smoke-test, roll back on failure |
@@ -189,7 +189,7 @@ One service + timer pair per source (C6). Every fetch first syncs tables, views 
 oil-dash/
 ├── oildash/         # python -m oildash {init-db, fetch <source>, serve, backup}; web.py serves the board
 │   ├── contracts.py # CL expiry calendar: trade date + position → delivery month
-│   └── fetchers/    # eia.py, eia_curve.py, yahoo.py, cftc.py, …
+│   └── fetchers/    # eia.py, eia_curve.py, yahoo.py, cftc.py, bakerhughes.py, …
 ├── db/              # schema.sql, views.sql
 ├── dashboard/       # index.html: the board, fed by /api/board
 ├── docs/            # mockup.html: visual reference with sample data
@@ -204,7 +204,7 @@ Each step is usable on its own; stop at any point.
 
 1. Schema + EIA fetcher + price and inventory panels. Already covers most of the questions.
 2. Curve snapshots (EIA M1–M4, then Yahoo extension). Start early — curve history can't be backfilled, every day not captured is lost.
-3. COT + rig count (EIA monthly) + US production.
+3. COT + Baker Hughes rig count + US production.
 4. 5-year bands and staleness badges.
 5. JODI, FRED macro — only if a question needs them.
 

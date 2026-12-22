@@ -23,7 +23,7 @@ PANELS = {
     "inventories": [
         "crude_stocks_ex_spr", "cushing_stocks", "gasoline_stocks", "distillate_stocks"
     ],
-    "supply": ["rigs_oil_us", "us_crude_prod"],
+    "supply": ["rigs_oil_us_weekly", "us_crude_prod"],
     "positioning": ["cot_wti_mm_long", "cot_wti_mm_short", "cot_wti_oi"],
 }
 
@@ -33,13 +33,12 @@ PANELS = {
 # holiday. Weekly stocks end on a Friday and come out the next Wednesday: up to
 # 12 days old before the following release, plus a holiday delay. COT is dated
 # Tuesday and published Friday: 10 days old before the next report. Monthly
-# series are dated the 1st of the month and EIA republishes the rig count 1-2
-# months later, so a healthy one can be about 90 days old.
+# series are dated the 1st of the month and often published 1-2 months later.
 MAX_AGE_DAYS = {"D": 10, "W": 14, "M": 95}
 
 PRICE_DAYS = 365
 STOCK_DAYS = 371  # 53 weeks, so the 1-year-ago week is included
-RIG_DAYS = 3 * 366  # monthly, so a longer view
+RIG_DAYS = 3 * 366  # three years: one cycle of drilling up or down
 COT_DAYS = 2 * 371  # two years of weekly reports
 
 
@@ -121,7 +120,7 @@ def board(conn: sqlite3.Connection, today: date) -> dict:
         ]
     rigs = _rows(
         conn,
-        "SELECT obs_date, rigs, change_3m FROM v_rigs WHERE obs_date >= ? ORDER BY obs_date",
+        "SELECT obs_date, rigs, change_13w FROM v_rigs WHERE obs_date >= ? ORDER BY obs_date",
         (today - timedelta(days=RIG_DAYS)).isoformat(),
     )
     production = [

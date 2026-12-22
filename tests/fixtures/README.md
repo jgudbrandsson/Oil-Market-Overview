@@ -21,6 +21,13 @@ curl -s "https://publicreporting.cftc.gov/resource/72hh-3qpy.json?\$where=cftc_c
 purpose, to test gaps); a captured file has many more columns, which the parser
 ignores.
 
+Baker Hughes: `bakerhughes_page.html` holds the link list seen on the Pi
+(22 Dec 2026). The report itself is an 8 MB .xlsx, too big to commit, so
+`tests/test_bakerhughes.py` builds small workbooks with the same structure
+(sheet *NAM Weekly*, header row 11, shared strings, Excel serial dates, blank
+padding rows). Re-check the layout when the fetcher breaks:
+`curl -A 'Mozilla/5.0 …' -o report.xlsx <link>` and list the sheet's header row.
+
 Before committing a captured file, remove `api_key` from its `request.params`
 block if EIA echoes it back.
 

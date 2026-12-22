@@ -70,15 +70,15 @@ source_id = "PET.WCRFPUS2.W"
 unit = "kbbl/d"
 frequency = "W"
 
-# Oil rigs: Baker Hughes' count, as EIA republishes it (monthly average, 1-2
-# months' lag). Chosen over Baker Hughes' own weekly XLSX, whose link and layout
-# change without notice; the rig signal is a 3-month change anyway.
+# US oil rigs, weekly, from Baker Hughes' XLSX report. source_id is
+# "<Country>|<DrillFor>" in its NAM Weekly sheet. (EIA's monthly republication,
+# PET.E_ERTRRO_XR0_NUS_C.M, was tried first and stopped in February 2026.)
 [[series]]
-key = "rigs_oil_us"
-source = "eia"
-source_id = "PET.E_ERTRRO_XR0_NUS_C.M"
+key = "rigs_oil_us_weekly"
+source = "bakerhughes"
+source_id = "UNITED STATES|Oil"
 unit = "count"
-frequency = "M"
+frequency = "W"
 
 # CFTC disaggregated futures-only, NYMEX WTI (067651). source_id is the
 # report column; the contract code is in oildash/fetchers/cftc.py.

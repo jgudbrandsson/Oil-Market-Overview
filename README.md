@@ -21,7 +21,7 @@ sudo chmod 600 /etc/oil-dash/env
 
 sudo cp systemd/oil-fetch-*.service systemd/oil-fetch-*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now oil-fetch-eia.timer oil-fetch-eia-curve.timer oil-fetch-yahoo.timer oil-fetch-cftc.timer
+sudo systemctl enable --now oil-fetch-eia.timer oil-fetch-eia-curve.timer oil-fetch-yahoo.timer oil-fetch-cftc.timer oil-fetch-bakerhughes.timer
 
 # First run: a normal fetch (creates /var/lib/oil-dash), then backfill history
 sudo systemctl start oil-fetch-eia.service
@@ -38,6 +38,10 @@ journalctl -u oil-fetch-yahoo -n 20  # look for failed contracts
 sudo systemd-run --wait --uid=oildash -p WorkingDirectory=/opt/oil-dash \
   -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
   /opt/oil-dash/.venv/bin/python -m oildash fetch cftc --start 2024-01-01
+# Rig count (no key; needs curl). Before 2024 it also reads the 2013-2025 archive
+sudo systemd-run --wait --uid=oildash -p WorkingDirectory=/opt/oil-dash \
+  -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
+  /opt/oil-dash/.venv/bin/python -m oildash fetch bakerhughes --start 2013-01-01
 # EIA contracts 1-4 have history back to 1983
 sudo systemd-run --wait --uid=oildash -p EnvironmentFile=/etc/oil-dash/env \
   -p WorkingDirectory=/opt/oil-dash -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \

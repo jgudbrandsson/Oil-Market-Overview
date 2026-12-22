@@ -1,0 +1,14 @@
+[Unit]
+Description=oil-dash: Baker Hughes rig count schedule
+
+[Timer]
+# Published Friday 13:00 ET (a day or two earlier in holiday weeks). Saturday
+# retries if Friday failed; upserts make reruns harmless.
+OnCalendar=Fri 17:00 America/New_York
+OnCalendar=Sat 12:00 America/New_York
+# Run on boot if the Pi was off at a scheduled time
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

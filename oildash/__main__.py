@@ -1,7 +1,7 @@
 """Command line entry point, run by the systemd units.
 
     python -m oildash init-db
-    python -m oildash fetch {eia,eia-curve,yahoo,cftc} [--days 30 | --start 2000-01-01]
+    python -m oildash fetch {eia,eia-curve,yahoo,cftc,bakerhughes} [--days 30 | --start 2000-01-01]
     python -m oildash backup [DEST] [--keep 14]
     python -m oildash serve [--host 127.0.0.1] [--port 8710]
 """
@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from . import backup, config, db, web
-from .fetchers import cftc, eia, eia_curve, yahoo
+from .fetchers import bakerhughes, cftc, eia, eia_curve, yahoo
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init-db", help="create tables and views, sync series from config")
     fetch = sub.add_parser("fetch", help="fetch one source into the database")
-    fetch.add_argument("source", choices=["eia", "eia-curve", "yahoo", "cftc"])
+    fetch.add_argument("source", choices=["eia", "eia-curve", "yahoo", "cftc", "bakerhughes"])
     window = fetch.add_mutually_exclusive_group()
     window.add_argument("--days", type=int, default=30, help="trailing window (default 30)")
     window.add_argument("--start", help="fetch from this date, e.g. 2000-01-01 to backfill")
@@ -57,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         n, failures = yahoo.run(conn, date.fromisoformat(start), today)
     elif args.source == "cftc":
         n, failures = cftc.run(conn, cfg.for_source("cftc"), start)
+    elif args.source == "bakerhughes":
+        n, failures = bakerhughes.run(conn, cfg.for_source("bakerhughes"), start)
     else:
         api_key = os.environ.get("EIA_API_KEY")
         if not api_key:

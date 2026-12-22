@@ -2,7 +2,7 @@ import json
 import threading
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -91,22 +91,29 @@ def test_stocks_are_in_million_barrels(db_path):
 
 
 def test_supply_panel_rigs_change_and_production_units(db_path):
-    write(db_path, [
-        ("rigs_oil_us", "2026-06-01", 420), ("rigs_oil_us", "2026-07-01", 415),
-        ("rigs_oil_us", "2026-08-01", 410), ("rigs_oil_us", "2026-09-01", 404),
-        ("us_crude_prod", "2026-09-26", 13512),
-    ])
+    fridays = [(date(2026, 6, 26) + timedelta(weeks=w)).isoformat() for w in range(14)]
+    write(db_path, [("rigs_oil_us_weekly", d, 420 - w) for w, d in enumerate(fridays)]
+          + [("us_crude_prod", "2026-09-26", 13512)])
     b = board(db_path, date(2026, 10, 3))
-    assert b["supply"]["rigs"][0] == ["2026-06-01", 420.0, None]  # nothing 3 months earlier
-    assert b["supply"]["rigs"][-1] == ["2026-09-01", 404.0, -16.0]
+    assert b["supply"]["rigs"][0] == ["2026-06-26", 420.0, None]  # nothing 13 weeks earlier
+    assert b["supply"]["rigs"][-1] == ["2026-09-25", 407.0, -13.0]
     assert b["supply"]["production"] == [["2026-09-26", pytest.approx(13.512)]]
     assert b["panels"]["supply"]["status"] == "fresh"
 
 
-def test_monthly_rig_count_two_months_late_is_fresh(db_path):
-    # EIA republishes Baker Hughes' October average in December.
-    write(db_path, [("rigs_oil_us", "2026-10-01", 404), ("us_crude_prod", "2026-12-18", 13500)])
-    assert board(db_path, date(2026, 12, 22))["panels"]["supply"]["status"] == "fresh"
+def test_broken_baker_hughes_only_stales_supply(db_path):
+    # #4's "done when": a broken Baker Hughes URL only stales the rigs panel.
+    write(db_path, price_rows("2026-10-01") + [
+        ("rigs_oil_us_weekly", "2026-09-11", 410), ("us_crude_prod", "2026-09-26", 13512)])
+    conn = db.connect(db_path)
+    db.finish_run(conn, db.start_run(conn, "bakerhughes"), 0,
+                  "fetch failed: no link matching 'North America Rig Count Report'")
+    conn.close()
+    panels = board(db_path, date(2026, 10, 3))["panels"]
+    assert panels["supply"]["status"] == "stale"
+    assert panels["supply"]["stale_series"] == ["rigs_oil_us_weekly"]
+    assert panels["supply"]["errors"][0]["source"] == "bakerhughes"
+    assert panels["price"]["status"] == "fresh" and panels["price"]["errors"] == []
 
 
 def test_cftc_failure_only_stales_positioning(db_path):
