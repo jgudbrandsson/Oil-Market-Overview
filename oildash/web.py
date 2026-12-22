@@ -25,9 +25,12 @@ PANELS = {
     ],
 }
 
-# Oldest acceptable data point, in days, by publication frequency. Daily allows
-# for weekends plus a holiday and EIA's one-day lag; weekly allows a late WPSR.
-MAX_AGE_DAYS = {"D": 5, "W": 10, "M": 45}
+# Oldest acceptable data point, in days, by publication frequency. EIA releases
+# its daily spot prices once a week (Wednesday, data through about Monday), so a
+# healthy daily series is up to 9 days old the morning before a release, plus a
+# holiday. Weekly stocks end on a Friday and come out the next Wednesday: up to
+# 12 days old before the following release, plus a holiday delay.
+MAX_AGE_DAYS = {"D": 10, "W": 14, "M": 45}
 
 PRICE_DAYS = 365
 STOCK_DAYS = 371  # 53 weeks, so the 1-year-ago week is included

@@ -56,6 +56,13 @@ def test_old_data_is_stale(db_path):
     assert board(db_path, date(2026, 10, 3))["panels"]["price"]["status"] == "stale"
 
 
+def test_weekly_eia_release_lag_is_not_stale(db_path):
+    # Seen on the Pi: Monday 21 Dec, EIA's latest daily spot price is Monday 15 Dec.
+    # The next release is Wednesday, so the morning before it the data is 9 days old.
+    write(db_path, price_rows("2026-12-15"))
+    assert board(db_path, date(2026, 12, 24))["panels"]["price"]["status"] == "fresh"
+
+
 def test_missing_series_is_stale_and_named(db_path):
     write(db_path, price_rows("2026-10-01")[:2])
     info = board(db_path, date(2026, 10, 3))["panels"]["price"]

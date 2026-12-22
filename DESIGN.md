@@ -122,7 +122,7 @@ Deliberate choices:
 - **Long/narrow `observations`**, not one table per source. Adding a series is a row in `series`, not a migration.
 - **No revision history.** EIA revises weekly numbers; last-write-wins is fine for a solo board. If revisions ever matter, add `vintage` to the key — not before.
 - **COT stored as several series** (`cot_wti_mm_long`, `cot_wti_mm_short`, `cot_wti_oi`), not a bespoke table.
-- **Staleness** = `max(obs_date)` per series compared to its expected frequency, plus the last `fetch_log` status. Shown on each panel.
+- **Staleness** = `max(obs_date)` per series compared to its expected frequency, plus the last `fetch_log` status. Shown on each panel. Allowed age: daily 10 days (EIA publishes daily spot prices once a week, on Wednesday), weekly 14, monthly 45.
 
 ### Size check
 
