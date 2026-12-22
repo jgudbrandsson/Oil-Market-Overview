@@ -64,6 +64,8 @@ pipeline already uses `tailscale serve` on `/`, add `--set-path=/oil` instead.
 
 ## Develop
 
+CI (GitHub Actions) runs the same lint and tests on every pull request.
+
 ```sh
 pip install -e '.[dev]'
 pytest && ruff check .
