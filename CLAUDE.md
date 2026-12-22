@@ -30,6 +30,16 @@ Config UI, audit logs, alerting, ML/forecasting, user accounts, real-time data, 
 
 Tests pass, the change fits C1–C6, and `DESIGN.md` is updated if the schema, sources, or schedule changed.
 
+## CI
+
+`.github/workflows/ci.yml` runs `ruff check .` and `pytest` on Python 3.11 (Pi OS bookworm) and 3.13 (trixie) for every PR and every push to `main`. Before pushing:
+
+```sh
+pip install -e '.[dev]' && ruff check . && pytest -q
+```
+
+After opening a PR, subscribe to its activity. A red check on your own PR is yours to fix and push: find the root cause, never skip or disable a test, and never re-run a job hoping it passes. A PR is done when CI is green on its latest commit.
+
 ## When reviewing or critiquing
 
 Check the change against C1–C6 and ask what breaks (power loss, a source being down, a format change). Don't suggest features.
