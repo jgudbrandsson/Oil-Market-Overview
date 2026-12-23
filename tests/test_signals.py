@@ -111,7 +111,8 @@ def test_slope_goes_by_delivery_month_not_rank(conn):
 
 def test_curve_panel_today_month_and_year_ago(conn):
     curve(conn, "2026-12-18", [70, 69, 68, 67] + [66] * 8)
-    curve(conn, "2026-11-17", [60, 61, 62, 63], first="2027-01")  # nearest on/before 18 Nov
+    curve(conn, "2026-11-17", [60, 61, 62, 63], first="2027-01")  # nearest to 18 Nov
+    curve(conn, "2026-11-10", [50, 50, 50, 50], first="2027-01")  # further off: not used
     curve(conn, "2025-12-18", [80, 80, 80, 80], first="2026-02")
     c = web.board(conn, date(2026, 12, 21))["curve"]
     assert [(s["label"], s["date"], len(s["curve"])) for s in c["snapshots"]] == [
@@ -123,19 +124,42 @@ def test_curve_panel_today_month_and_year_ago(conn):
     assert c["snapshots"][0]["curve"][0] == ["2027-02", 70]
 
 
+def test_comparison_takes_a_snapshot_just_after_its_date(conn):
+    # Seen on the Pi: Yahoo began on 23 Nov, the day after "1 month ago" (22 Nov).
+    curve(conn, "2026-12-22", [70] * 12, "yahoo")
+    curve(conn, "2026-11-23", [65] * 12, "yahoo", first="2027-01")
+    snaps = web.board(conn, date(2026, 12, 23))["curve"]["snapshots"]
+    assert snaps[1]["date"] == "2026-11-23"
+
+
+def test_old_history_is_not_passed_off_as_a_recent_comparison(conn):
+    # Seen on the Pi: EIA's futures stop on 5 Apr 2024 and Yahoo starts on
+    # 23 Nov 2026, so "1 year ago" must not fall back to April 2024.
+    curve(conn, "2024-04-05", [86, 85, 84, 83], first="2024-05")
+    curve(conn, "2026-11-23", [65] * 12, "yahoo", first="2027-01")
+    curve(conn, "2026-12-22", [70] * 12, "yahoo")
+    snaps = web.board(conn, date(2026, 12, 23))["curve"]["snapshots"]
+    year = snaps[2]
+    assert year["label"] == "1 year ago" and year["curve"] == [] and year["date"] is None
+    assert year["available_from"] == "2027-11-23"
+    assert snaps[1]["available_from"] is None
+
+
 def test_curve_panel_without_history_is_stale(conn):
     b = web.board(conn, date(2026, 12, 21))
     assert b["curve"] == {"snapshots": [], "slope": None}
     assert b["panels"]["curve"]["status"] == "stale"
 
 
-def test_yahoo_failure_notes_but_does_not_stale_the_curve(conn):
-    curve(conn, "2026-12-18", [70, 69, 68, 67])
+def test_yahoo_failure_notes_at_once_and_stales_only_the_curve_later(conn):
+    curve(conn, "2026-12-18", [70] * 12, "yahoo")
     db.finish_run(conn, db.start_run(conn, "yahoo"), 0, "fetch failed: HTTP 429")
     panels = web.board(conn, date(2026, 12, 21))["panels"]
     assert panels["curve"]["status"] == "fresh"
     assert panels["curve"]["errors"][0]["source"] == "yahoo"
     assert panels["inventories"]["errors"] == []  # C6: only the curve panel hears about it
+    later = web.board(conn, date(2026, 12, 29))["panels"]["curve"]
+    assert later["status"] == "stale" and later["errors"][0]["source"] == "yahoo"
 
 
 def test_curve_goes_stale_after_ten_days(conn):

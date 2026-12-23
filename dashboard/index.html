@@ -174,6 +174,7 @@ footer p { margin: 0; max-width: 100ch; }
         <div class="legend" id="curve-legend"></div>
         <div class="chart" id="c-curve"></div>
       </div>
+      <p class="question" id="curve-later" hidden></p>
     </section>
 
     <section class="panel" aria-labelledby="p-inv">
@@ -400,15 +401,21 @@ footer p { margin: 0; max-width: 100ch; }
     if (sl && sl.tenor) {
       tiles('curve-tiles', [
         { k: `M1 · ${monYr(sl.m1_month)}`, v: f2(sl.m1), u: ' $/bbl' },
-        { k: `${sl.tenor} · ${monYr(sl.far_month)}`, v: f2(sl.far), u: ' $/bbl', c: sl.tenor === 'M4' ? 'Yahoo back months missing: M4 used' : '' },
+        { k: `${sl.tenor} · ${monYr(sl.far_month)}`, v: f2(sl.far), u: ' $/bbl', c: sl.tenor === 'M4' ? 'back months missing: M4 used' : '' },
         { k: `M1 − ${sl.tenor}`, v: sf(sl.slope), u: ' $/bbl', c: `${shape(sl.slope)} · ${sf(sl.slope_pct, 1)}% of M1` },
       ]);
     } else tiles('curve-tiles', [{ k: 'WTI curve', v: '–' }]);
+    const fullDate = iso => `${nice(iso)} ${iso.slice(2, 4)}`;
+    const colors = { 'Today': 'var(--s1)', '1 month ago': 'var(--s2)', '1 year ago': 'var(--s3)' };
+    // a comparison with no snapshot near its date is left out, and says when it can be drawn
+    const later = cv.snapshots.filter(c => !c.curve.length && c.label !== 'Today')
+      .map(c => `${c.label}: ${c.available_from ? 'from ' + fullDate(c.available_from) : 'not yet'}`);
+    $('curve-later').hidden = !later.length;
+    $('curve-later').textContent = later.length ? `Not enough curve history yet. ${later.join('; ')}.` : '';
     const snaps = cv.snapshots.filter(c => c.curve.length);
     if (snaps.length && snaps[0].curve.length > 1) {
-      const n = Math.max(...snaps.map(c => c.curve.length)), colors = ['var(--s1)', 'var(--s2)', 'var(--s3)'];
-      const fullDate = iso => `${nice(iso)} ${iso.slice(2, 4)}`;
-      const series = snaps.map((c, k) => ({ name: `${c.label} · ${fullDate(c.date)}`, color: colors[k],
+      const n = Math.max(...snaps.map(c => c.curve.length));
+      const series = snaps.map(c => ({ name: `${c.label} · ${fullDate(c.date)}`, color: colors[c.label],
         values: Array.from({ length: n }, (_, i) => c.curve[i] ? c.curve[i][1] : null) }));
       $('curve-legend').innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
       chart($('c-curve'), { label: 'WTI futures curve today, one month and one year earlier', x: Array.from({ length: n }, (_, i) => 'M' + (i + 1)),

@@ -23,16 +23,16 @@ Config UI, audit logs, alerting, ML/forecasting, user accounts, mobile app, real
 
 | Source | What | Cadence / release | Access | Fragility |
 |---|---|---|---|---|
-| EIA API v2 | Spot crude + products, weekly stocks, refinery util, production, NYMEX futures M1–M4 | Daily prices; weekly stocks Wed 10:30 ET (Thu on holiday weeks) | Free key | Low — official |
+| EIA API v2 | Spot crude + products, weekly stocks, refinery util, production; NYMEX futures M1–M4 history (the series ends 5 Apr 2024) | Daily prices; weekly stocks Wed 10:30 ET (Thu on holiday weeks) | Free key | Low — official |
 | FRED | Macro joins: broad dollar index, CPI, industrial production | Daily–monthly | Free key | Low |
 | CFTC COT (Socrata API) | Disaggregated futures-only, managed money vs producer/merchant | Fri 15:30 ET for Tuesday data | No key | Low |
 | Baker Hughes | US oil rig count, weekly ("North America Rig Count Report" XLSX, sheet *NAM Weekly*; archive file back to 2013) | Fri 13:00 ET | No API. The link changes weekly, so it's found by its text. The site 403s Python's HTTP client but serves `curl`, so downloads go through `curl`. | Medium — link text, sheet/column names or the bot filter can change; only the supply panel goes stale. EIA's monthly republication (`PET.E_ERTRRO_XR0_NUS_C.M`) was tried first and stopped in Feb 2026. |
 | Yahoo Finance (chart endpoint, the one `yfinance` wraps) | Individual contract months (e.g. `CLZ26.NYM`) for the full 12–24 month curve | Daily after settle | Unofficial, no key; called with the standard library | **High** — breaks without notice, expired contracts vanish |
 | JODI | Monthly global stocks/demand by country | Monthly, ~2 month lag | CSV bulk download | Medium |
 
-**Challenge on yfinance:** it's the only free source for the back of the curve, but it's an unofficial scraper. Use EIA's M1–M4 contracts (`RCLC1`..`RCLC4`) as the authoritative short curve and treat Yahoo as a best-effort extension to M12. If Yahoo breaks, the curve panel degrades to M1–M4 instead of disappearing.
+**Challenge on yfinance:** it's an unofficial scraper, and since EIA's futures series ended (`RCLC1`..`RCLC4`, last value 5 Apr 2024; found on the Pi in #5) it's the only free source for any of the current curve. If Yahoo breaks, the curve panel goes stale; there is no live fallback. EIA's M1–M4 remain as history (1983–2024) for long-run comparisons. Revisit if a free official source appears.
 
-Both go to `curve_snapshots`, not `observations`. EIA only names "contract 1..4", so `oildash/contracts.py` maps each trade date to delivery months with the CL expiry rule (3 business days before the 25th of the prior month; 4 if the 25th isn't a business day). Where both sources cover the same contract month, EIA's row wins and Yahoo never overwrites it. EIA M1–M4 history can be re-fetched (`fetch eia-curve --start 1983-04-01`); only Yahoo's back months are truly lost if not captured.
+Both go to `curve_snapshots`, not `observations`. EIA only names "contract 1..4", so `oildash/contracts.py` maps each trade date to delivery months with the CL expiry rule (3 business days before the 25th of the prior month; 4 if the 25th isn't a business day). Where both sources cover the same contract month, EIA's row wins and Yahoo never overwrites it. EIA M1–M4 history can be re-fetched (`fetch eia-curve --start 1983-04-01`, a one-off with no timer); every Yahoo snapshot since 23 Nov 2026 is lost if not captured.
 
 Not available free: true replenishment lead times, tanker flows (Kpler/Vortexa), freight rates (Baltic). Proxy = curve shape (§4).
 
@@ -50,7 +50,7 @@ Not available free: true replenishment lead times, tanker flows (Kpler/Vortexa),
 | distillate_stocks | EIA `PET.WDISTUS1.W` | kbbl |
 | refinery_util | EIA `PET.WPULEUS3.W` | % |
 | us_crude_prod | EIA `PET.WCRFPUS2.W` | kbbl/d |
-| wti_fut_m1..m4 | EIA `PET.RCLC1.D`..`RCLC4.D` → `curve_snapshots` (source `eia`) | $/bbl |
+| wti_fut_m1..m4 | EIA `PET.RCLC1.D`..`RCLC4.D` → `curve_snapshots` (source `eia`), history only: ends 5 Apr 2024 | $/bbl |
 | CL M1–M12 | Yahoo `CL<month code><yy>.NYM` → `curve_snapshots` (source `yahoo`) | $/bbl |
 | usd_broad | FRED `DTWEXBGS` | index |
 | cot_wti_mm_long, cot_wti_mm_short, cot_wti_oi | CFTC disaggregated futures-only (Socrata dataset `72hh-3qpy`), contract `067651`; `source_id` is the report column | contracts |
@@ -149,7 +149,7 @@ Two known traps to handle in the views, not later:
 Price is the output. The other panels explain it:
 
 1. **Price** — WTI, Brent, Brent−WTI, 3-2-1 crack.
-2. **Urgency (curve)** — slope and full curve today vs 1 month / 1 year ago, compared by months ahead (M1…M12) so the shapes line up. Its badge reads `curve_snapshots`: stale after 10 days without a WTI settle. A Yahoo failure shows as a note but doesn't stale it, since EIA's M1–M4 still give a slope. The year-ago curve is M1–M4 only until Yahoo has a year of history.
+2. **Urgency (curve)** — slope and full curve today vs 1 month / 1 year ago, compared by months ahead (M1…M12) so the shapes line up. Its badge reads `curve_snapshots`: stale after 10 days without a WTI settle, and a failed Yahoo run shows as a note straight away. A comparison curve is the snapshot nearest its target date within 7 days either side; with none, the line is left out and the panel says from when it can be drawn (1 year ago: from 23 Nov 2027), rather than comparing against an old snapshot.
 3. **Buffer (inventories)** — crude, Cushing, gasoline, distillate vs 5-year band.
 4. **Future supply** — rigs, US production.
 5. **Positioning** — COT managed-money net.
@@ -164,11 +164,11 @@ Rule of thumb: a price move backed by backwardation **and** below-band stocks is
 | Missed scheduled run (Pi off) | Data gap until next run | systemd timer with `Persistent=true` runs on boot. Fetchers always request a trailing window (e.g. last 30 days), so gaps self-heal via upsert. |
 | SD card corruption | DB lost | Everything except `curve_snapshots` is re-downloadable from source history → `python -m oildash fetch <source> --start 2000-01-01` rebuilds it. Back up **only** what can't be re-fetched: nightly `python -m oildash backup` (SQLite online backup, integrity-checked, 14 dated copies kept) to a non-SD location. It refuses a folder on the same disk as the DB, so an unmounted USB disk fails loudly instead of backing up to the SD card. |
 | Source down / format change | That panel goes stale | Per-source process + staleness badge (C6). Fetcher fails loudly in `journalctl`. |
-| Yahoo breaks permanently | Curve shrinks to M1–M4 | EIA futures as the authoritative fallback (§2). |
+| Yahoo breaks permanently | Curve panel goes stale | No free fallback since EIA's futures ended in April 2024 (§2). Other panels are unaffected (C6). |
 | Clock skew after power loss | Wrong `fetched_at` | Cosmetic only — `obs_date` comes from the source, not the clock. |
 | Bad commit reaches the Pi | Board down | Only commits that passed CI reach the `deploy` branch. The Pi smoke-tests each deploy (code imports, DB opens, board answers) and checks out the previous commit if it fails. |
 
-The key insight: the curve history is the only irreplaceable data. Yahoo drops expired contracts and EIA only has M1–M4. That's what the backup exists for.
+The key insight: the curve history is the only irreplaceable data. Yahoo drops expired contracts and EIA's M1–M4 stop in April 2024. That's what the backup exists for.
 
 ## 8. Schedule (systemd timers, times in ET)
 
@@ -177,7 +177,6 @@ One service + timer pair per source (C6). Every fetch first syncs tables, views 
 | Unit | When | Why |
 |---|---|---|
 | `oil-fetch-eia` | Mon–Fri 19:00; Wed, Thu 12:00 | Daily spot after NYMEX settle; WPSR stocks (Thursday run covers holiday weeks, upserts make it harmless) |
-| `oil-fetch-eia-curve` | Mon–Fri 19:00 | EIA futures contracts 1–4 |
 | `oil-fetch-yahoo` | Mon–Fri 17:15 | CL contracts M1–M12. In the 17:00–18:00 halt, so the newest bar is the finished day and not the evening session |
 | `oil-fetch-cftc`, `oil-fetch-bakerhughes` | Fri 17:00; Sat 12:00 | COT (released Fri 15:30), rig count (Fri 13:00). Saturday catches a late release or retries a failure |
 | `oil-fetch-jodi` | 20th of month | JODI |
@@ -204,7 +203,7 @@ oil-dash/
 Each step is usable on its own; stop at any point.
 
 1. Schema + EIA fetcher + price and inventory panels. Already covers most of the questions.
-2. Curve snapshots (EIA M1–M4, then Yahoo extension). Start early — curve history can't be backfilled, every day not captured is lost.
+2. Curve snapshots (Yahoo; EIA M1–M4 only as history to 2024). Start early — curve history can't be backfilled, every day not captured is lost.
 3. COT + Baker Hughes rig count + US production.
 4. 5-year bands, curve panel and staleness badges. The band needs 6 years of weekly stocks: backfill EIA from 2015 or earlier.
 5. JODI, FRED macro — only if a question needs them.
