@@ -29,6 +29,7 @@ sudo systemctl start oil-fetch-eia.service
 sudo systemd-run --wait --uid=oildash -p EnvironmentFile=/etc/oil-dash/env \
   -p WorkingDirectory=/opt/oil-dash -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
   /opt/oil-dash/.venv/bin/python -m oildash fetch eia --start 2000-01-01
+# (the inventory panel's 5-year band needs at least 6 years of weekly stocks)
 journalctl -u oil-fetch-eia -n 20   # look for failed series ids
 
 # Curve: start capturing today (Yahoo's back months can't be fetched later)

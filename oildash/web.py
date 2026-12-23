@@ -40,6 +40,7 @@ PRICE_DAYS = 365
 STOCK_DAYS = 371  # 53 weeks, so the 1-year-ago week is included
 RIG_DAYS = 3 * 366  # three years: one cycle of drilling up or down
 COT_DAYS = 2 * 371  # two years of weekly reports
+CURVE_MONTHS = 12  # M1..M12
 
 
 def _rows(conn: sqlite3.Connection, sql: str, *params) -> list[tuple]:
@@ -85,6 +86,68 @@ def freshness(conn: sqlite3.Connection, keys: list[str], today: date) -> dict:
     }
 
 
+def _last_curve_date(conn: sqlite3.Connection) -> str | None:
+    sql = "SELECT max(snapshot_date) FROM curve_snapshots WHERE root = 'CL'"
+    return conn.execute(sql).fetchone()[0]
+
+
+def curve_freshness(conn: sqlite3.Connection, today: date) -> dict:
+    """The curve panel reads curve_snapshots, not observations. It is stale
+    when no WTI settle has arrived for longer than a daily series may lag.
+    A Yahoo failure shows as a note but doesn't make the panel stale: EIA's
+    M1-M4 still give the slope (DESIGN.md §2, C6)."""
+    last = _last_curve_date(conn)
+    stale = last is None or (today - date.fromisoformat(last)).days > MAX_AGE_DAYS["D"]
+    errors = []
+    for source in ("eia_curve", "yahoo"):
+        run = conn.execute(
+            """SELECT status, finished_at, error FROM fetch_log
+               WHERE source = ? ORDER BY run_id DESC LIMIT 1""",
+            (source,),
+        ).fetchone()
+        if run and run[0] == "error":
+            errors.append({"source": source, "at": run[1], "error": run[2]})
+    return {
+        "status": "stale" if stale else "fresh",
+        "through": last,
+        "stale_series": ["WTI futures curve"] if stale else [],
+        "errors": errors,
+    }
+
+
+def _curve(conn: sqlite3.Connection) -> dict:
+    """Today's WTI curve, the curves one month and one year before it, and the
+    slope. Curves are lists of [delivery month, settle] from M1 on."""
+    last = _last_curve_date(conn)
+    if last is None:
+        return {"snapshots": [], "slope": None}
+
+    def strip(day: str) -> list[list]:
+        return [list(r) for r in _rows(
+            conn,
+            """SELECT contract_month, settle FROM curve_snapshots
+               WHERE root = 'CL' AND snapshot_date = ? ORDER BY contract_month LIMIT ?""",
+            day, CURVE_MONTHS,
+        )]
+
+    snapshots = []
+    for label, shift in (("Today", None), ("1 month ago", "-1 month"), ("1 year ago", "-1 year")):
+        day = last if shift is None else conn.execute(
+            """SELECT max(snapshot_date) FROM curve_snapshots
+               WHERE root = 'CL' AND snapshot_date <= date(?, ?)""",
+            (last, shift),
+        ).fetchone()[0]
+        if day:
+            snapshots.append({"label": label, "date": day, "curve": strip(day)})
+    slope = conn.execute(
+        """SELECT m1_month, m1, far_month, far, tenor, slope, slope_pct
+           FROM v_curve_slope WHERE snapshot_date = ?""",
+        (last,),
+    ).fetchone()
+    keys = ("m1_month", "m1", "far_month", "far", "tenor", "slope", "slope_pct")
+    return {"snapshots": snapshots, "slope": dict(zip(keys, slope, strict=True)) if slope else None}
+
+
 def _concerns(error: str, panel_keys: list[str], all_keys: list[str]) -> bool:
     """A failed run's error belongs on a panel if it names one of the panel's
     series, or names no series at all (the whole run failed)."""
@@ -108,11 +171,14 @@ def board(conn: sqlite3.Connection, today: date) -> dict:
     )
     stocks = {}
     for key in PANELS["inventories"]:
+        # [date, level, band min, avg, max, years in band, band includes 2020],
+        # kbbl -> million barrels. The band is null for weeks without history.
         stocks[key] = [
-            [d, v / 1000]  # kbbl -> million barrels
-            for d, v in _rows(
+            [d, *(None if v is None else v / 1000 for v in vals), years, bool(has_2020)]
+            for d, *vals, years, has_2020 in _rows(
                 conn,
-                """SELECT obs_date, value FROM observations
+                """SELECT obs_date, value, band_min, band_avg, band_max, band_years, has_2020
+                   FROM v_stocks_vs_5y
                    WHERE series_key = ? AND obs_date >= ? ORDER BY obs_date""",
                 key,
                 stock_from,
@@ -140,11 +206,15 @@ def board(conn: sqlite3.Connection, today: date) -> dict:
     )
     return {
         "today": today.isoformat(),
-        "panels": {name: freshness(conn, keys, today) for name, keys in PANELS.items()},
+        "panels": {
+            **{name: freshness(conn, keys, today) for name, keys in PANELS.items()},
+            "curve": curve_freshness(conn, today),
+        },
         "price": {
             "spot": [list(r) for r in spot],
             "crack": [list(r) for r in crack],
         },
+        "curve": _curve(conn),
         "inventories": stocks,
         "supply": {"rigs": [list(r) for r in rigs], "production": production},
         "positioning": [list(r) for r in cot],

@@ -112,6 +112,7 @@ header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-cont
 
 details.data summary { cursor: pointer; color: var(--accent); font-size: 12.5px; width: fit-content; }
 details.data summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.data { min-width: 0; }  /* a grid item: without this an open wide table widens the page */
 .tablewrap { overflow-x: auto; margin-top: 8px; }
 table { border-collapse: collapse; font-size: 12.5px; min-width: 100%; }
 th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -160,14 +161,31 @@ footer p { margin: 0; max-width: 100ch; }
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="p-curve">
+      <div class="ph">
+        <h3 id="p-curve">Futures curve<small>urgency</small></h3>
+        <span class="badge" id="b-curve"><span class="dot"></span><span></span></span>
+      </div>
+      <div class="stale-note" id="n-curve" hidden></div>
+      <p class="question">Is the market paying up for barrels now? A curve sloping down to the right (backwardation) says yes; sloping up (contango) says there's oil to store.</p>
+      <div class="tiles" id="curve-tiles"></div>
+      <div class="chartbox">
+        <h4>WTI by months ahead <span>$/bbl · settle</span></h4>
+        <div class="legend" id="curve-legend"></div>
+        <div class="chart" id="c-curve"></div>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="p-inv">
       <div class="ph">
         <h3 id="p-inv">Inventories<small>the buffer</small></h3>
         <span class="badge" id="b-inventories"><span class="dot"></span><span></span></span>
       </div>
       <div class="stale-note" id="n-inventories" hidden></div>
-      <p class="question">US weekly stocks, last 12 months. The 5-year band comes in a later step (#5).</p>
+      <p class="question">US weekly stocks against the same week of the 5 years before. The level means little; distance from the band is the signal. Below the band is tight.</p>
+      <div class="legend"><span><i style="background:var(--s1)"></i>Stocks</span><span><i class="avg"></i>5-yr average</span><span><i class="band"></i>5-yr range</span></div>
       <div class="multi" id="inv"></div>
+      <p class="question" id="inv-2020" hidden></p>
       <details class="data">
         <summary>Show latest values as a table</summary>
         <div class="tablewrap"><table id="inv-table"></table></div>
@@ -234,7 +252,8 @@ footer p { margin: 0; max-width: 100ch; }
   function chart(host, o) {
     const H = o.height || 180, M = { l: 44, r: 12, t: 8, b: 22 };
     const n = o.x.length;
-    const all = o.series.flatMap(s => s.values).concat(o.band ? o.band.lo.concat(o.band.hi) : []).concat(o.zero ? [0] : []);
+    const ok = v => v !== null && v !== undefined;  // nulls: a curve shorter than M12, a week without a band
+    const all = o.series.flatMap(s => s.values).concat(o.band ? o.band.lo.concat(o.band.hi) : []).concat(o.zero ? [0] : []).filter(ok);
     let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * .08 || 1; lo -= pad; hi += pad;
     const yt = niceTicks(lo, hi, 4); lo = Math.min(lo, yt[0]); hi = Math.max(hi, yt.at(-1));
     const tip = document.createElement('div'); tip.className = 'tip'; tip.hidden = true;
@@ -265,23 +284,27 @@ footer p { margin: 0; max-width: 100ch; }
         el('text', { x: X(i), y: H - 6, 'text-anchor': 'middle' }, svg).textContent = lab;
       });
 
-      if (o.band) {
-        const top = o.band.hi.map((v, i) => `${X(i)},${Y(v)}`), bot = o.band.lo.map((v, i) => `${X(i)},${Y(v)}`).reverse();
+      // index runs where every given array has a value, so gaps break lines instead of dropping to 0
+      const runs = (...arrs) => { const out = []; let cur = [];
+        for (let i = 0; i < n; i++) { if (arrs.every(a => ok(a[i]))) cur.push(i); else if (cur.length) { out.push(cur); cur = []; } }
+        if (cur.length) out.push(cur); return out; };
+      if (o.band) runs(o.band.lo, o.band.hi).forEach(r => {
+        const top = r.map(i => `${X(i)},${Y(o.band.hi[i])}`), bot = r.map(i => `${X(i)},${Y(o.band.lo[i])}`).reverse();
         el('polygon', { points: top.concat(bot).join(' '), fill: 'var(--band)', 'fill-opacity': 'var(--band-a)', style: 'fill-opacity:var(--band-a)' }, svg);
-        el('polyline', { points: o.band.avg.map((v, i) => `${X(i)},${Y(v)}`).join(' '), fill: 'none', stroke: 'var(--fg3)', 'stroke-width': 1.25 }, svg);
-      }
-      o.series.forEach(s => {
-        const pts = s.values.map((v, i) => `${X(i)},${Y(v)}`);
+        el('polyline', { points: r.map(i => `${X(i)},${Y(o.band.avg[i])}`).join(' '), fill: 'none', stroke: 'var(--fg3)', 'stroke-width': 1.25 }, svg);
+      });
+      o.series.forEach(s => runs(s.values).forEach(r => {
+        const pts = r.map(i => `${X(i)},${Y(s.values[i])}`);
         if (s.area) {
           const base = Y(Math.max(lo, Math.min(hi, 0)));
-          el('polygon', { points: `${X(0)},${base} ${pts.join(' ')} ${X(n - 1)},${base}`, fill: s.color, 'fill-opacity': .1 }, svg);
+          el('polygon', { points: `${X(r[0])},${base} ${pts.join(' ')} ${X(r.at(-1))},${base}`, fill: s.color, 'fill-opacity': .1 }, svg);
         }
         el('polyline', { points: pts.join(' '), fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
-        if (o.markers) s.values.forEach((v, i) => el('circle', { cx: X(i), cy: Y(v), r: 3, fill: s.color, stroke: 'var(--panel)', 'stroke-width': 1.5 }, svg));
-      });
+        if (o.markers) r.forEach(i => el('circle', { cx: X(i), cy: Y(s.values[i]), r: 3, fill: s.color, stroke: 'var(--panel)', 'stroke-width': 1.5 }, svg));
+      }));
       // emphasise the latest point of the first series
-      const s0 = o.series[0];
-      el('circle', { cx: X(n - 1), cy: Y(s0.values[n - 1]), r: 4, fill: s0.color, stroke: 'var(--panel)', 'stroke-width': 2 }, svg);
+      const s0 = o.series[0], l0 = s0.values.findLastIndex(ok);
+      if (l0 >= 0) el('circle', { cx: X(l0), cy: Y(s0.values[l0]), r: 4, fill: s0.color, stroke: 'var(--panel)', 'stroke-width': 2 }, svg);
 
       // hover layer
       const cross = el('line', { y1: M.t, y2: M.t + ih, stroke: 'var(--fg3)', 'stroke-width': 1, visibility: 'hidden' }, svg);
@@ -292,10 +315,10 @@ footer p { margin: 0; max-width: 100ch; }
         const rect = svg.getBoundingClientRect(), px = (e.clientX - rect.left) * (W / rect.width);
         const i = Math.max(0, Math.min(n - 1, Math.round((px - M.l) / iw * (n - 1))));
         cross.setAttribute('x1', X(i)); cross.setAttribute('x2', X(i)); cross.setAttribute('visibility', 'visible');
-        o.series.forEach((s, k) => { dots[k].setAttribute('cx', X(i)); dots[k].setAttribute('cy', Y(s.values[i])); dots[k].setAttribute('visibility', 'visible'); });
-        const head = isDate ? fmtDate(o.x[i]) : o.x[i];
-        const rows = o.series.map(s => `<div class="r"><span class="sw" style="background:${s.color}"></span>${s.name}<b>${o.tfmt(s.values[i])}</b></div>`);
-        if (o.band) rows.push(`<div class="r"><span class="sw" style="background:var(--fg3)"></span>5-yr avg<b>${o.tfmt(o.band.avg[i])}</b></div>`,
+        o.series.forEach((s, k) => { const v = s.values[i]; dots[k].setAttribute('visibility', ok(v) ? 'visible' : 'hidden'); if (ok(v)) { dots[k].setAttribute('cx', X(i)); dots[k].setAttribute('cy', Y(v)); } });
+        const head = (o.xname ? o.xname(i) : null) || (isDate ? fmtDate(o.x[i]) : o.x[i]);
+        const rows = o.series.filter(s => ok(s.values[i])).map(s => `<div class="r"><span class="sw" style="background:${s.color}"></span>${s.name}<b>${o.tfmt(s.values[i])}</b></div>`);
+        if (o.band && ok(o.band.avg[i])) rows.push(`<div class="r"><span class="sw" style="background:var(--fg3)"></span>5-yr avg<b>${o.tfmt(o.band.avg[i])}</b></div>`,
                                `<div class="r"><span class="sw" style="background:var(--band);opacity:.5"></span>5-yr range<b>${o.tfmt(o.band.lo[i])}–${o.tfmt(o.band.hi[i])}</b></div>`);
         tip.innerHTML = `<div class="t">${head}</div>${rows.join('')}`; tip.hidden = false;
         const sx = X(i) * rect.width / W, tw = tip.offsetWidth;
@@ -370,23 +393,59 @@ footer p { margin: 0; max-width: 100ch; }
         series: [{ name: '3-2-1 crack', color: 'var(--s1)', values: crack.map(r => r[1]) }] });
     } else empty($('c-crack'), 'No product prices yet.');
 
+    // ---- curve: compared by months ahead, so shapes line up across dates
+    const cv = b.curve, sl = cv.slope;
+    const monYr = m => `${MON[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
+    const shape = v => v > 0 ? 'backwardation' : v < 0 ? 'contango' : 'flat';
+    if (sl && sl.tenor) {
+      tiles('curve-tiles', [
+        { k: `M1 · ${monYr(sl.m1_month)}`, v: f2(sl.m1), u: ' $/bbl' },
+        { k: `${sl.tenor} · ${monYr(sl.far_month)}`, v: f2(sl.far), u: ' $/bbl', c: sl.tenor === 'M4' ? 'Yahoo back months missing: M4 used' : '' },
+        { k: `M1 − ${sl.tenor}`, v: sf(sl.slope), u: ' $/bbl', c: `${shape(sl.slope)} · ${sf(sl.slope_pct, 1)}% of M1` },
+      ]);
+    } else tiles('curve-tiles', [{ k: 'WTI curve', v: '–' }]);
+    const snaps = cv.snapshots.filter(c => c.curve.length);
+    if (snaps.length && snaps[0].curve.length > 1) {
+      const n = Math.max(...snaps.map(c => c.curve.length)), colors = ['var(--s1)', 'var(--s2)', 'var(--s3)'];
+      const fullDate = iso => `${nice(iso)} ${iso.slice(2, 4)}`;
+      const series = snaps.map((c, k) => ({ name: `${c.label} · ${fullDate(c.date)}`, color: colors[k],
+        values: Array.from({ length: n }, (_, i) => c.curve[i] ? c.curve[i][1] : null) }));
+      $('curve-legend').innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
+      chart($('c-curve'), { label: 'WTI futures curve today, one month and one year earlier', x: Array.from({ length: n }, (_, i) => 'M' + (i + 1)),
+        height: 210, markers: true, tfmt: usd, series,
+        xname: i => `M${i + 1}${snaps[0].curve[i] ? ' · today ' + monYr(snaps[0].curve[i][0]) : ''}` });
+    } else empty($('c-curve'), 'No curve snapshots yet.');
+
+    // ---- inventories: level against the same ISO week of the prior 5 years
+    const vsBand = r => r[3] === null ? null : r[1] - r[3];
     $('inv').innerHTML = STOCKS.map(([key, name]) => {
-      const rows = b.inventories[key] || [];
-      const head = rows.length ? `${f1(rows.at(-1)[1])} mb${rows.length > 1 ? ' · ' + sf(rows.at(-1)[1] - rows.at(-2)[1], 1) + ' wk' : ''}` : 'no data';
+      const rows = b.inventories[key] || [], r = rows.at(-1);
+      const d = r ? vsBand(r) : null;
+      const head = !r ? 'no data' : `${f1(r[1])} mb · ${d === null ? 'no band yet' : sf(d, 1) + ' vs 5-yr avg'}`;
       return `<div class="chartbox"><h4>${name}<span>${head}</span></h4><div class="chart" id="c-${key}"></div></div>`;
     }).join('');
     STOCKS.forEach(([key, name]) => {
       const rows = b.inventories[key] || [];
-      if (rows.length > 1) chart($('c-' + key), { label: `${name} stocks, weekly`, x: rows.map(r => toDate(r[0])), height: 160, tfmt: v => f1(v) + ' mb',
-        series: [{ name: 'Stocks', color: 'var(--s1)', values: rows.map(r => r[1]) }] });
+      if (rows.length > 1) chart($('c-' + key), { label: `${name} stocks against 5-year range, weekly`, x: rows.map(r => toDate(r[0])), height: 160, tfmt: v => f1(v) + ' mb',
+        series: [{ name: 'Stocks', color: 'var(--s1)', values: rows.map(r => r[1]) }],
+        band: { lo: rows.map(r => r[2]), avg: rows.map(r => r[3]), hi: rows.map(r => r[4]) } });
       else empty($('c-' + key), 'No data yet.');
     });
-    $('inv-table').innerHTML = '<thead><tr><th>Series</th><th>Week to</th><th>Stocks (mb)</th><th>1-wk change</th><th>vs 1 yr ago</th></tr></thead><tbody>' +
+    // DESIGN.md §5: flag, don't hide, bands that still include 2020's COVID swings
+    const all = STOCKS.flatMap(([key]) => b.inventories[key] || []);
+    const with2020 = all.filter(r => r[6]).map(r => r[0]).sort();
+    const thin = all.filter(r => r[5] > 0 && r[5] < 5).length;
+    const notes = [];
+    if (with2020.length) notes.push(`Bands for weeks up to ${nice(with2020.at(-1))} ${with2020.at(-1).slice(2, 4)} include 2020, when COVID first emptied and then overfilled tanks; those ranges are wider than normal.`);
+    if (thin) notes.push('Some bands have fewer than 5 years of history behind them; backfill EIA further back to fill them.');
+    $('inv-2020').hidden = !notes.length; $('inv-2020').textContent = notes.join(' ');
+    $('inv-table').innerHTML = '<thead><tr><th>Series</th><th>Week to</th><th>Stocks (mb)</th><th>1-wk change</th><th>vs 5-yr avg</th><th>5-yr range</th></tr></thead><tbody>' +
       STOCKS.map(([key, name]) => {
-        const r = b.inventories[key] || [];
-        if (!r.length) return `<tr><td>${name}</td><td colspan="4">no data</td></tr>`;
-        const yr = r.length > 52 ? sf(r.at(-1)[1] - r.at(-53)[1], 1) : '–';
-        return `<tr><td>${name}</td><td>${nice(r.at(-1)[0])}</td><td>${f1(r.at(-1)[1])}</td><td>${r.length > 1 ? sf(r.at(-1)[1] - r.at(-2)[1], 1) : '–'}</td><td>${yr}</td></tr>`;
+        const rows = b.inventories[key] || [], r = rows.at(-1);
+        if (!r) return `<tr><td>${name}</td><td colspan="5">no data</td></tr>`;
+        const d = vsBand(r);
+        return `<tr><td>${name}</td><td>${nice(r[0])}</td><td>${f1(r[1])}</td><td>${rows.length > 1 ? sf(r[1] - rows.at(-2)[1], 1) : '–'}</td>` +
+          `<td>${d === null ? '–' : sf(d, 1) + ' (' + sf(d / r[3] * 100, 1) + '%)'}</td><td>${r[2] === null ? '–' : f1(r[2]) + '–' + f1(r[4])}</td></tr>`;
       }).join('') + '</tbody>';
     const rigs = b.supply.rigs, prod = b.supply.production, pos = b.positioning;
     const sup = [];
