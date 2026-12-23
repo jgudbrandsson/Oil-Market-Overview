@@ -71,6 +71,23 @@ header.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-cont
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
 .panel { grid-column: span 12; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 12px; min-width: 0; align-content: start; }
 .panel.half { grid-column: span 6; }
+.signals { grid-column: span 12; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.verdict h2 { font-family: var(--font-d); font-weight: 600; font-size: 20px; margin: 0; text-wrap: balance; }
+.meter { display: flex; gap: 4px; }
+.meter i { width: 14px; height: 14px; border-radius: 3px; background: var(--grid); border: 1px solid var(--line); }
+.meter i.on { background: var(--accent); border-color: var(--accent); }
+.meter i.off { background: transparent; border-style: dashed; }
+.verdict p { margin: 0; color: var(--fg2); flex-basis: 100%; max-width: 80ch; }
+.sig-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.sig { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 2px; min-width: 0; align-content: start; }
+.sig.check { border-style: dashed; }
+.sig .k { font-family: var(--font-d); text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; color: var(--fg3); }
+.sig .v { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sig .d { color: var(--fg2); font-size: 12.5px; }
+.lean { font-family: var(--font-m); font-size: 11px; font-weight: 400; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--fg2); }
+.lean.tight { background: var(--accent-soft); border-color: transparent; color: var(--fg); }
+.lean.stale { border-color: var(--warn); }
 @media (max-width: 860px) { .panel.half { grid-column: span 12; } }
 .ph { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
 .ph h3 { font-family: var(--font-d); font-weight: 600; font-size: 17px; margin: 0; }
@@ -137,6 +154,15 @@ footer p { margin: 0; max-width: 100ch; }
   <div class="mockbar" id="notice" hidden></div>
 
   <div class="grid" id="board" hidden>
+    <section class="signals" aria-labelledby="verdict-h">
+      <div class="verdict">
+        <h2 id="verdict-h"></h2>
+        <div class="meter" id="meter" aria-hidden="true"></div>
+        <p id="verdict-p"></p>
+      </div>
+      <div class="sig-grid" id="sigs"></div>
+    </section>
+
     <section class="panel" aria-labelledby="p-price">
       <div class="ph">
         <h3 id="p-price">Price<small>the output</small></h3>
@@ -393,6 +419,42 @@ footer p { margin: 0; max-width: 100ch; }
       chart($('c-crack'), { label: '3-2-1 crack spread', x: crack.map(r => toDate(r[0])), height: 150, tfmt: usd,
         series: [{ name: '3-2-1 crack', color: 'var(--s1)', values: crack.map(r => r[1]) }] });
     } else empty($('c-crack'), 'No product prices yet.');
+
+    // ---- signal strip: DESIGN.md §6 rule of thumb at a glance; thresholds live in v_signals
+    const SIG = {
+      curve: { k: 'Curve', v: { tight: 'Backwardated', loose: 'Contango', neutral: 'Flat' },
+        d: g => `M1 − ${g.note} ${sf(g.value, 1)}% of M1 · tight above +${g.threshold}%` },
+      crude_stocks: { k: 'Crude stocks', v: { tight: 'Below band', loose: 'Above band', neutral: 'Near average' },
+        d: g => `${sf(g.value, 1)}% vs 5-yr avg · tight below −${g.threshold}%` },
+      refinery: { k: 'Refinery pull', v: { tight: 'Strong margins', loose: 'Weak margins', neutral: 'Normal margins' },
+        d: g => `3-2-1 crack $${f2(g.value)} vs 12-mo avg $${f2(g.ref)}` },
+      rigs: { k: 'Future supply', v: { tight: 'Rigs falling', loose: 'Rigs rising', neutral: 'Rigs steady' },
+        d: g => `${sf(g.value, 0)} US oil rigs in 13 weeks · tight at −${g.threshold}` },
+      positioning: { k: 'Positioning', v: { 'crowded long': 'Crowded long', 'crowded short': 'Crowded short', 'not crowded': 'Not crowded' },
+        d: g => `MM net ${sf(g.value, 1)}% of OI · ${Math.round(g.ref)}th percentile of 3 years` },
+    };
+    const sigs = b.signals.map(g => ({ ...g, stale: !g.lean || b.panels[g.panel].status === 'stale' }));
+    const counted = sigs.filter(g => g.signal !== 'positioning');
+    const live = counted.filter(g => !g.stale), tightN = live.filter(g => g.lean === 'tight').length;
+    const out = counted.length - live.length;
+    $('verdict-h').textContent = `${tightN} of ${live.length} signals point tight` + (out ? ` · ${out} stale or missing, not counted` : '');
+    $('meter').innerHTML = counted.map(g => `<i class="${g.stale ? 'off' : g.lean === 'tight' ? 'on' : ''}"></i>`).join('');
+    const by = Object.fromEntries(sigs.map(g => [g.signal, g]));
+    const isTight = n => by[n] && !by[n].stale && by[n].lean === 'tight';
+    const crowd = by.positioning;
+    $('verdict-p').textContent = (isTight('curve') && isTight('crude_stocks')
+      ? 'The curve is backwardated and crude stocks sit below the 5-year band: a price rise has fundamental support.'
+      : tightN === 0 && live.length ? 'Nothing points tight: the market looks well supplied.'
+      : 'Mixed signals: backwardation and below-band stocks together would make the case for a fundamental move; here they don’t line up.')
+      + (crowd && !crowd.stale ? (crowd.lean === 'not crowded' ? ' Positioning isn’t crowded, so moves aren’t mostly speculation.' : ` Positioning is ${crowd.lean}, so part of any move is speculation.`) : '');
+    $('sigs').innerHTML = sigs.map(g => {
+      const m = SIG[g.signal], check = g.signal === 'positioning';
+      const lean = !g.lean ? 'no data' : g.stale ? 'out of date' : g.lean;
+      const cls = g.stale ? 'stale' : g.lean === 'tight' ? 'tight' : '';
+      return `<div class="sig${check ? ' check' : ''}"><span class="k">${m.k}${check ? ' · not counted' : ''}</span>` +
+        `<span class="v">${g.lean ? esc(m.v[g.lean]) : '–'}<span class="lean ${cls}">${esc(lean)}</span></span>` +
+        `<span class="d">${g.lean ? esc(m.d(g)) : 'No data yet'}${g.as_of ? ' · ' + nice(g.as_of) : ''}</span></div>`;
+    }).join('');
 
     // ---- curve: compared by months ahead, so shapes line up across dates
     const cv = b.curve, sl = cv.slope;

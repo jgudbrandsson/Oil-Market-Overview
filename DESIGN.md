@@ -137,6 +137,7 @@ Daily series: ~15 × 260 trading days × 25 years ≈ 100k rows. Curve: 4 roots 
 | `v_curve_slope` | M1 − M12 (fallback M1 − M4), and as % of M1. M12 is the contract 11 months after M1 by delivery month, not the 12th row, so a gap in the strip can't shift the tenor | > 0 backwardation = barrels wanted now; < 0 contango = surplus/storage play |
 | `v_stocks_vs_5y` | Weekly stock vs min/avg/max of same ISO week over prior 5 years. ISO week and year come from the Thursday of the week (bookworm's SQLite has no `%V`); week 53 compares with week 52. Also returns `band_years` (fewer than 5 = short history) and `has_2020` | Deviation from band matters, level doesn't |
 | `v_cot_mm_net` | (MM long − MM short) / open interest | Speculative positioning, normalised |
+| `v_signals` | Latest reading and lean of each strip signal; **all thresholds in its `t` row**: curve slope ±1% of M1, crude ±2% vs 5-yr avg, crack ±10% vs its 12-month average, rigs ±10 in 13 weeks; positioning crowded at the 90th / 10th percentile of 3 years | One row per signal: `tight` / `neutral` / `loose` (positioning: `crowded long` / `crowded short` / `not crowded`) |
 | `v_rigs` | US oil rig count, 13-week change (latest count in the week 13 weeks earlier, so holiday-week Thursday releases still match) | Supply pipeline 6–12 months out |
 
 Two known traps to handle in the views, not later:
@@ -153,6 +154,10 @@ Price is the output. The other panels explain it:
 3. **Buffer (inventories)** — crude, Cushing, gasoline, distillate vs 5-year band.
 4. **Future supply** — rigs, US production.
 5. **Positioning** — COT managed-money net.
+
+**Signal strip** (top of the board, decided in #7): one card per signal, "N of 4 point tight". Counted: curve, crude stocks, refinery pull (crack), future supply (rigs). Positioning is shown as a crowding check and never counted: it can't be "tight", it says whether a move is speculation. A signal whose panel is stale, or has no data, is marked and left out of the count, so one broken source changes one card (C6). Tune thresholds only in `v_signals`.
+
+Panel order (decided in #7): price, curve, inventories, supply, positioning, all full width. Nothing cut: each panel answers a separate question and reads data already fetched.
 
 Rule of thumb: a price move backed by backwardation **and** below-band stocks is fundamental. A move with a flat curve, normal stocks and extreme MM positioning is froth. Crack spreads tell you whether the pull is coming from refiners (real demand) or just crude.
 

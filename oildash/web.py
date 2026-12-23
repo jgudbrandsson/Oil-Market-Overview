@@ -171,6 +171,28 @@ def _curve(conn: sqlite3.Connection) -> dict:
     return {"snapshots": snapshots, "slope": dict(zip(keys, slope, strict=True)) if slope else None}
 
 
+# Which panel each signal reads, so the strip can mark a signal whose panel is
+# stale instead of counting old data (C6: one stale source, one stale card).
+SIGNAL_PANELS = {
+    "curve": "curve",
+    "crude_stocks": "inventories",
+    "refinery": "price",
+    "rigs": "supply",
+    "positioning": "positioning",
+}
+
+
+def _signals(conn: sqlite3.Connection) -> list[dict]:
+    """Latest reading and lean of each signal, thresholds from v_signals."""
+    keys = ("signal", "as_of", "value", "ref", "note", "lean", "threshold")
+    rows = {r[0]: dict(zip(keys, r, strict=True)) for r in _rows(conn, "SELECT * FROM v_signals")}
+    # Every signal is listed, with lean None when its data doesn't exist yet.
+    return [
+        {**rows.get(name, dict.fromkeys(keys) | {"signal": name}), "panel": panel}
+        for name, panel in SIGNAL_PANELS.items()
+    ]
+
+
 def _concerns(error: str, panel_keys: list[str], all_keys: list[str]) -> bool:
     """A failed run's error belongs on a panel if it names one of the panel's
     series, or names no series at all (the whole run failed)."""
@@ -237,6 +259,7 @@ def board(conn: sqlite3.Connection, today: date) -> dict:
             "spot": [list(r) for r in spot],
             "crack": [list(r) for r in crack],
         },
+        "signals": _signals(conn),
         "curve": _curve(conn),
         "inventories": stocks,
         "supply": {"rigs": [list(r) for r in rigs], "production": production},
