@@ -21,7 +21,7 @@ sudo chmod 600 /etc/oil-dash/env
 
 sudo cp systemd/oil-fetch-*.service systemd/oil-fetch-*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now oil-fetch-eia.timer oil-fetch-eia-curve.timer oil-fetch-yahoo.timer oil-fetch-cftc.timer oil-fetch-bakerhughes.timer
+sudo systemctl enable --now oil-fetch-eia.timer oil-fetch-yahoo.timer oil-fetch-cftc.timer oil-fetch-bakerhughes.timer
 
 # First run: a normal fetch (creates /var/lib/oil-dash), then backfill history
 sudo systemctl start oil-fetch-eia.service
@@ -33,7 +33,7 @@ sudo systemd-run --wait --uid=oildash -p EnvironmentFile=/etc/oil-dash/env \
 journalctl -u oil-fetch-eia -n 20   # look for failed series ids
 
 # Curve: start capturing today (Yahoo's back months can't be fetched later)
-sudo systemctl start oil-fetch-eia-curve.service oil-fetch-yahoo.service
+sudo systemctl start oil-fetch-yahoo.service
 journalctl -u oil-fetch-yahoo -n 20  # look for failed contracts
 # COT positioning (no key), with two years of history for the chart
 sudo systemd-run --wait --uid=oildash -p WorkingDirectory=/opt/oil-dash \
@@ -43,7 +43,8 @@ sudo systemd-run --wait --uid=oildash -p WorkingDirectory=/opt/oil-dash \
 sudo systemd-run --wait --uid=oildash -p WorkingDirectory=/opt/oil-dash \
   -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
   /opt/oil-dash/.venv/bin/python -m oildash fetch bakerhughes --start 2013-01-01
-# EIA contracts 1-4 have history back to 1983
+# EIA contracts 1-4: history 1983 to 5 Apr 2024, when EIA stopped the series.
+# A one-off for a fresh database; there's no timer, since nothing new arrives.
 sudo systemd-run --wait --uid=oildash -p EnvironmentFile=/etc/oil-dash/env \
   -p WorkingDirectory=/opt/oil-dash -E OIL_DASH_DB=/var/lib/oil-dash/oil.db \
   /opt/oil-dash/.venv/bin/python -m oildash fetch eia-curve --start 1983-04-01

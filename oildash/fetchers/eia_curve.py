@@ -14,6 +14,8 @@ from ..config import Series
 from . import eia
 
 SOURCE = "eia_curve"
+# EIA stopped these series: the last value is 5 Apr 2024. This fetcher stays for
+# rebuilding that history (fetch eia-curve --start 1983-04-01); it has no timer.
 CONTRACTS = {
     n: Series(f"wti_fut_m{n}", "eia", f"PET.RCLC{n}.D", "$/bbl", "D") for n in (1, 2, 3, 4)
 }

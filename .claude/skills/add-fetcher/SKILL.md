@@ -27,7 +27,7 @@ Reference implementations: `oildash/fetchers/eia.py` (one request per series) an
 
 ## Before picking a source
 
-- Check whether an official source already republishes the data; a new series on an existing fetcher beats a new scraper. But **check the republished series is still updated** before building on it: EIA's rig count republication had stopped in Feb 2026, which #4 only found on the Pi and then had to replace with Baker Hughes. A one-off look at the latest date costs nothing.
+- Check whether an official source already republishes the data; a new series on an existing fetcher beats a new scraper. But **check the republished series is still updated** before building on it: EIA's rig count republication had stopped in Feb 2026, which #4 only found on the Pi and then had to replace with Baker Hughes. EIA's NYMEX futures (`RCLC1`–`RCLC4`) had stopped on 5 Apr 2024, found only when #5's curve panel compared against it. Query `max(obs_date)` / `max(snapshot_date)` per source on the Pi before relying on one. A one-off look at the latest date costs nothing.
 - When the source is unreachable from the build container, inspect it on the Pi first (a read-only stdlib script the owner pastes) before writing the parser.
 - Monthly series are often published 1–2 months late. The trailing window must still reach them: `eia.window_start` keeps 12 months for `M`, and `web.MAX_AGE_DAYS["M"]` allows about 90 days. Add a test with a realistic lag.
 

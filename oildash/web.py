@@ -41,6 +41,10 @@ STOCK_DAYS = 371  # 53 weeks, so the 1-year-ago week is included
 RIG_DAYS = 3 * 366  # three years: one cycle of drilling up or down
 COT_DAYS = 2 * 371  # two years of weekly reports
 CURVE_MONTHS = 12  # M1..M12
+# A comparison curve is the snapshot nearest its target date (1 month, 1 year
+# before today's), within this many days either side. Anything further off
+# would compare against a different moment, so the line is left out instead.
+CURVE_MATCH_DAYS = 7
 
 
 def _rows(conn: sqlite3.Connection, sql: str, *params) -> list[tuple]:
@@ -94,8 +98,10 @@ def _last_curve_date(conn: sqlite3.Connection) -> str | None:
 def curve_freshness(conn: sqlite3.Connection, today: date) -> dict:
     """The curve panel reads curve_snapshots, not observations. It is stale
     when no WTI settle has arrived for longer than a daily series may lag.
-    A Yahoo failure shows as a note but doesn't make the panel stale: EIA's
-    M1-M4 still give the slope (DESIGN.md §2, C6)."""
+    Since EIA's futures series ended (5 Apr 2024), Yahoo is the only live
+    source: a failed run shows as a note at once and stales the panel once
+    the last snapshot is too old. EIA's failures stay listed in case its
+    fetcher is run for history (DESIGN.md §2)."""
     last = _last_curve_date(conn)
     stale = last is None or (today - date.fromisoformat(last)).days > MAX_AGE_DAYS["D"]
     errors = []
@@ -130,15 +136,32 @@ def _curve(conn: sqlite3.Connection) -> dict:
             day, CURVE_MONTHS,
         )]
 
-    snapshots = []
-    for label, shift in (("Today", None), ("1 month ago", "-1 month"), ("1 year ago", "-1 year")):
-        day = last if shift is None else conn.execute(
-            """SELECT max(snapshot_date) FROM curve_snapshots
-               WHERE root = 'CL' AND snapshot_date <= date(?, ?)""",
-            (last, shift),
-        ).fetchone()[0]
+    snapshots = [{"label": "Today", "date": last, "curve": strip(last), "available_from": None}]
+    for label, back, ahead in (("1 month ago", "-1 month", "+1 month"),
+                               ("1 year ago", "-1 year", "+1 year")):
+        target, day = conn.execute(
+            """SELECT date(:last, :back),
+                      (SELECT snapshot_date FROM curve_snapshots
+                       WHERE root = 'CL' AND snapshot_date
+                             BETWEEN date(:last, :back, :lo) AND date(:last, :back, :hi)
+                       ORDER BY abs(julianday(snapshot_date) - julianday(date(:last, :back))),
+                                snapshot_date
+                       LIMIT 1)""",
+            {"last": last, "back": back,
+             "lo": f"-{CURVE_MATCH_DAYS} days", "hi": f"+{CURVE_MATCH_DAYS} days"},
+        ).fetchone()
         if day:
-            snapshots.append({"label": label, "date": day, "curve": strip(day)})
+            snapshots.append({"label": label, "date": day, "curve": strip(day),
+                              "available_from": None})
+            continue
+        # No match yet: the first snapshot after the window, moved forward by
+        # the same shift, is the earliest day this comparison can be drawn.
+        (available,) = conn.execute(
+            """SELECT date(min(snapshot_date), :ahead) FROM curve_snapshots
+               WHERE root = 'CL' AND snapshot_date > date(:target, :hi)""",
+            {"ahead": ahead, "target": target, "hi": f"+{CURVE_MATCH_DAYS} days"},
+        ).fetchone()
+        snapshots.append({"label": label, "date": None, "curve": [], "available_from": available})
     slope = conn.execute(
         """SELECT m1_month, m1, far_month, far, tenor, slope, slope_pct
            FROM v_curve_slope WHERE snapshot_date = ?""",
