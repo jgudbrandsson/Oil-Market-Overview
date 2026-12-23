@@ -113,3 +113,77 @@ LEFT JOIN curve_snapshots m12
 LEFT JOIN curve_snapshots m4
   ON m4.snapshot_date = f.snapshot_date AND m4.root = 'CL'
  AND m4.contract_month = strftime('%Y-%m', f.m1_month || '-01', '+3 months');
+
+-- The signal strip (DESIGN.md §6): the latest reading of each signal and
+-- which way it leans. Thresholds live here and nowhere else; tune them in
+-- the `t` row. Each signal reads its own panel's data, so a stale panel
+-- only marks its own signal (the board checks freshness, C6).
+--   curve        M1 - M12 as % of M1: above +curve_pct tight, below -curve_pct loose
+--   crude_stocks commercial crude vs 5-yr avg, %: below -stocks_pct tight, above +stocks_pct loose
+--   refinery     3-2-1 crack vs its 12-month average, %: above +crack_pct tight, below -crack_pct loose
+--   rigs         13-week change in US oil rigs: at or below -rigs_13w tight, at or above +rigs_13w loose
+--   positioning  MM net % of OI, percentile of the last 3 years: crowding, never counted as tight
+DROP VIEW IF EXISTS v_signals;
+CREATE VIEW v_signals AS
+WITH
+t AS (SELECT 1.0 AS curve_pct, 2.0 AS stocks_pct, 10.0 AS crack_pct, 10 AS rigs_13w,
+             90.0 AS crowded_pctile),
+curve AS (
+    SELECT snapshot_date AS as_of, slope_pct AS value, tenor AS note
+    FROM v_curve_slope ORDER BY snapshot_date DESC LIMIT 1
+),
+-- Same band as v_stocks_vs_5y, for the latest week only: reading that view
+-- here would work out the band for all 40+ years of rows (SQLite can't push a
+-- subquery bound into its GROUP BY), 0.5 s on a laptop. A test checks the two agree.
+crude AS (
+    SELECT c.obs_date AS as_of, 100.0 * (c.value - avg(p.value)) / avg(p.value) AS value,
+           avg(p.value) AS ref
+    FROM (SELECT * FROM v_stocks_iso WHERE series_key = 'crude_stocks_ex_spr'
+          ORDER BY obs_date DESC LIMIT 1) c
+    JOIN v_stocks_iso p
+      ON p.series_key = c.series_key AND p.iso_week = c.iso_week
+     AND p.iso_year BETWEEN c.iso_year - 5 AND c.iso_year - 1
+     AND p.obs_date BETWEEN date(c.obs_date, '-6 years') AND c.obs_date
+    GROUP BY c.obs_date
+),
+crack AS (
+    SELECT l.obs_date AS as_of, l.crack AS value,
+           (SELECT avg(c.crack) FROM v_crack_321 c
+            WHERE c.obs_date > date(l.obs_date, '-1 year') AND c.obs_date <= l.obs_date) AS ref
+    FROM (SELECT obs_date, crack FROM v_crack_321 ORDER BY obs_date DESC LIMIT 1) l
+),
+rigs AS (
+    SELECT obs_date AS as_of, change_13w AS value, rigs AS ref
+    FROM v_rigs WHERE change_13w IS NOT NULL ORDER BY obs_date DESC LIMIT 1
+),
+cot AS (
+    SELECT l.obs_date AS as_of, l.mm_net_pct_oi AS value,
+           (SELECT 100.0 * sum(c.mm_net_pct_oi <= l.mm_net_pct_oi) / count(*) FROM v_cot_mm_net c
+            WHERE c.obs_date > date(l.obs_date, '-3 years') AND c.obs_date <= l.obs_date) AS ref
+    FROM (SELECT obs_date, mm_net_pct_oi FROM v_cot_mm_net ORDER BY obs_date DESC LIMIT 1) l
+)
+SELECT 'curve' AS signal, as_of, value, NULL AS ref, note,
+       CASE WHEN value > t.curve_pct THEN 'tight' WHEN value < -t.curve_pct THEN 'loose'
+            ELSE 'neutral' END AS lean, t.curve_pct AS threshold
+FROM curve, t
+UNION ALL
+SELECT 'crude_stocks', as_of, value, ref, NULL,
+       CASE WHEN value < -t.stocks_pct THEN 'tight' WHEN value > t.stocks_pct THEN 'loose'
+            ELSE 'neutral' END, t.stocks_pct
+FROM crude, t
+UNION ALL
+SELECT 'refinery', as_of, value, ref, NULL,
+       CASE WHEN value > ref * (1 + t.crack_pct / 100) THEN 'tight'
+            WHEN value < ref * (1 - t.crack_pct / 100) THEN 'loose' ELSE 'neutral' END, t.crack_pct
+FROM crack, t
+UNION ALL
+SELECT 'rigs', as_of, value, ref, NULL,
+       CASE WHEN value <= -t.rigs_13w THEN 'tight' WHEN value >= t.rigs_13w THEN 'loose'
+            ELSE 'neutral' END, t.rigs_13w
+FROM rigs, t
+UNION ALL
+SELECT 'positioning', as_of, value, ref, NULL,
+       CASE WHEN ref >= t.crowded_pctile THEN 'crowded long'
+            WHEN ref <= 100 - t.crowded_pctile THEN 'crowded short' ELSE 'not crowded' END,
+       t.crowded_pctile
+FROM cot, t;

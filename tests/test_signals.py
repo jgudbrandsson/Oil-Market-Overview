@@ -165,3 +165,67 @@ def test_yahoo_failure_notes_at_once_and_stales_only_the_curve_later(conn):
 def test_curve_goes_stale_after_ten_days(conn):
     curve(conn, (date(2026, 12, 21) - timedelta(days=11)).isoformat(), [70, 69, 68, 67])
     assert web.board(conn, date(2026, 12, 21))["panels"]["curve"]["status"] == "stale"
+
+
+# --- signal strip ------------------------------------------------------------
+
+def signals(conn):
+    return {s["signal"]: s for s in web.board(conn, date(2026, 12, 21))["signals"]}
+
+
+def test_every_signal_is_listed_even_without_data(conn):
+    s = signals(conn)
+    assert list(s) == ["curve", "crude_stocks", "refinery", "rigs", "positioning"]
+    assert all(v["lean"] is None for v in s.values())
+    assert s["rigs"]["panel"] == "supply"
+
+
+@pytest.mark.parametrize("m12, lean", [(69.0, "tight"), (70.5, "neutral"), (72.0, "loose")])
+def test_curve_signal_thresholds(conn, m12, lean):
+    curve(conn, "2026-12-18", [70.0] * 11 + [m12])  # M1 70: +1.4%, -0.7%, -2.9% of M1
+    assert signals(conn)["curve"]["lean"] == lean
+
+
+def test_crude_signal_matches_the_band_view(conn):
+    rows = [("crude_stocks_ex_spr", same_iso_week(y), 400.0) for y in range(2021, 2026)]
+    rows.append(("crude_stocks_ex_spr", same_iso_week(2026), 390.0))  # -2.5% vs avg
+    stocks(conn, rows)
+    s = signals(conn)["crude_stocks"]
+    view = conn.execute(
+        """SELECT vs_avg_pct, band_avg FROM v_stocks_vs_5y
+           WHERE series_key = 'crude_stocks_ex_spr' AND obs_date = ?""",
+        (same_iso_week(2026),),
+    ).fetchone()
+    assert (s["value"], s["ref"]) == pytest.approx(view)
+    assert s["lean"] == "tight" and s["as_of"] == same_iso_week(2026)
+
+
+@pytest.mark.parametrize("change, lean", [(-10, "tight"), (-9, "neutral"), (9, "neutral"),
+                                          (10, "loose")])
+def test_rig_signal_thresholds(conn, change, lean):
+    stocks(conn, [("rigs_oil_us_weekly", "2026-09-18", 400),
+                  ("rigs_oil_us_weekly", "2026-12-18", 400 + change)])
+    assert signals(conn)["rigs"]["lean"] == lean
+
+
+def test_refinery_signal_compares_with_12_month_average(conn):
+    rows = []
+    for i in range(300):
+        day = (date(2026, 12, 18) - timedelta(days=i)).isoformat()
+        crude = 70.0 if i else 60.0  # last day: crack $10 wider
+        rows += [("wti_spot", day, crude), ("gasoline_nyh", day, 2.0), ("ulsd_nyh", day, 2.0)]
+    stocks(conn, rows)
+    s = signals(conn)["refinery"]
+    assert s["value"] == pytest.approx(84 - 60) and s["lean"] == "tight"
+
+
+def test_positioning_is_a_crowding_check_not_a_lean(conn):
+    rows = []
+    for w in range(150):
+        day = (date(2026, 12, 15) - timedelta(weeks=w)).isoformat()
+        long_ = 300_000 if w == 0 else 100_000 + w * 100  # latest is the 3-year high
+        rows += [("cot_wti_mm_long", day, long_), ("cot_wti_mm_short", day, 50_000),
+                 ("cot_wti_oi", day, 2_000_000)]
+    stocks(conn, rows)
+    s = signals(conn)["positioning"]
+    assert s["lean"] == "crowded long" and s["ref"] == 100
