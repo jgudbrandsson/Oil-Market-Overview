@@ -159,6 +159,8 @@ Price is the output. The other panels explain it:
 
 Panel order (decided in #7): price, curve, inventories, supply, positioning, all full width. Nothing cut: each panel answers a separate question and reads data already fetched.
 
+**Explainers** (Dec 2026): each panel heading, and a button beside the signal strip's headline, opens a native popover with a short explanation of the concept and exactly 3 links, the first to Wikipedia and the others to primary sources (EIA, CME, CFTC, Baker Hughes). The text is static in `dashboard/index.html`, so nothing is fetched; `tests/test_explainers.py` checks every panel has one. Links can still rot unnoticed, since tests never hit the network.
+
 Rule of thumb: a price move backed by backwardation **and** below-band stocks is fundamental. A move with a flat curve, normal stocks and extreme MM positioning is froth. Crack spreads tell you whether the pull is coming from refiners (real demand) or just crude.
 
 ## 7. Failure modes — "what breaks if the Pi loses power mid-fetch?"

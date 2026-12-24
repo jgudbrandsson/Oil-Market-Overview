@@ -137,6 +137,20 @@ th:first-child, td:first-child { text-align: left; }
 th { font-weight: 500; color: var(--fg2); }
 td { font-family: var(--font-m); }
 
+/* Explainers: each panel heading opens a native popover (light dismiss: Esc or click outside) */
+button.xp { all: unset; cursor: pointer; border-radius: 4px; }
+button.xp:hover .xp-i, button.xp[aria-expanded="true"] .xp-i { color: var(--accent); }
+button.xp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.xp-i { font-family: var(--font-b); font-weight: 400; font-size: 13px; color: var(--fg3); margin-left: 6px; }
+.verdict button.xp .xp-i { margin-left: 0; font-size: 12.5px; }
+.xp-card { position: absolute; inset: auto; margin: 0; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; box-shadow: 0 8px 28px rgba(0,0,0,.18); font-size: 13.5px; }
+.xp-card h3 { font-family: var(--font-d); font-weight: 600; font-size: 16px; margin: 0 24px 6px 0; }
+.xp-card p { margin: 0 0 8px; color: var(--fg2); }
+.xp-card ul { margin: 10px 0 0; padding: 8px 0 0; border-top: 1px solid var(--line); list-style: none; display: grid; gap: 4px; font-size: 12.5px; }
+.xp-card a { color: var(--accent); }
+.xp-card .x { all: unset; cursor: pointer; position: absolute; top: 8px; right: 10px; color: var(--fg3); font-size: 18px; line-height: 1; padding: 2px 4px; }
+.xp-card .x:focus-visible { outline: 2px solid var(--accent); }
+
 footer { color: var(--fg3); font-size: 12px; display: grid; gap: 4px; }
 footer p { margin: 0; max-width: 100ch; }
 </style>
@@ -157,6 +171,7 @@ footer p { margin: 0; max-width: 100ch; }
     <section class="signals" aria-labelledby="verdict-h">
       <div class="verdict">
         <h2 id="verdict-h"></h2>
+        <button type="button" class="xp" popovertarget="x-signals" aria-label="About the signal strip"><span class="xp-i">ⓘ How to read this</span></button>
         <div class="meter" id="meter" aria-hidden="true"></div>
         <p id="verdict-p"></p>
       </div>
@@ -165,7 +180,7 @@ footer p { margin: 0; max-width: 100ch; }
 
     <section class="panel" aria-labelledby="p-price">
       <div class="ph">
-        <h3 id="p-price">Price<small>the output</small></h3>
+        <h3 id="p-price"><button type="button" class="xp" popovertarget="x-price">Price<small>the output</small><span class="xp-i" aria-hidden="true">ⓘ</span></button></h3>
         <span class="badge" id="b-price"><span class="dot"></span><span></span></span>
       </div>
       <div class="stale-note" id="n-price" hidden></div>
@@ -189,7 +204,7 @@ footer p { margin: 0; max-width: 100ch; }
 
     <section class="panel" aria-labelledby="p-curve">
       <div class="ph">
-        <h3 id="p-curve">Futures curve<small>urgency</small></h3>
+        <h3 id="p-curve"><button type="button" class="xp" popovertarget="x-curve">Futures curve<small>urgency</small><span class="xp-i" aria-hidden="true">ⓘ</span></button></h3>
         <span class="badge" id="b-curve"><span class="dot"></span><span></span></span>
       </div>
       <div class="stale-note" id="n-curve" hidden></div>
@@ -205,7 +220,7 @@ footer p { margin: 0; max-width: 100ch; }
 
     <section class="panel" aria-labelledby="p-inv">
       <div class="ph">
-        <h3 id="p-inv">Inventories<small>the buffer</small></h3>
+        <h3 id="p-inv"><button type="button" class="xp" popovertarget="x-inventories">Inventories<small>the buffer</small><span class="xp-i" aria-hidden="true">ⓘ</span></button></h3>
         <span class="badge" id="b-inventories"><span class="dot"></span><span></span></span>
       </div>
       <div class="stale-note" id="n-inventories" hidden></div>
@@ -221,7 +236,7 @@ footer p { margin: 0; max-width: 100ch; }
 
     <section class="panel" aria-labelledby="p-sup">
       <div class="ph">
-        <h3 id="p-sup">Future supply<small>6–12 months out</small></h3>
+        <h3 id="p-sup"><button type="button" class="xp" popovertarget="x-supply">Future supply<small>6–12 months out</small><span class="xp-i" aria-hidden="true">ⓘ</span></button></h3>
         <span class="badge" id="b-supply"><span class="dot"></span><span></span></span>
       </div>
       <div class="stale-note" id="n-supply" hidden></div>
@@ -241,7 +256,7 @@ footer p { margin: 0; max-width: 100ch; }
 
     <section class="panel" aria-labelledby="p-pos">
       <div class="ph">
-        <h3 id="p-pos">Positioning<small>how much is speculation</small></h3>
+        <h3 id="p-pos"><button type="button" class="xp" popovertarget="x-positioning">Positioning<small>how much is speculation</small><span class="xp-i" aria-hidden="true">ⓘ</span></button></h3>
         <span class="badge" id="b-positioning"><span class="dot"></span><span></span></span>
       </div>
       <div class="stale-note" id="n-positioning" hidden></div>
@@ -252,6 +267,74 @@ footer p { margin: 0; max-width: 100ch; }
         <div class="chart" id="c-pos"></div>
       </div>
     </section>
+  </div>
+
+  <!-- Explainers: one per panel, opened from its heading. Exactly 3 links each, the first to Wikipedia (tests/test_explainers.py). -->
+  <div class="xp-card" id="x-signals" popover aria-labelledby="x-signals-h">
+    <button type="button" class="x" popovertarget="x-signals" popovertargetaction="hide" aria-label="Close">×</button>
+    <h3 id="x-signals-h">The signal strip</h3>
+    <p>Each tile boils one panel down to a lean. Tight means supply is short of demand, which supports prices; loose means the opposite. The headline counts the tight ones.</p>
+    <p>The two that matter most together are the curve and crude stocks. Backwardation plus stocks below the 5-year band is the classic sign of a physically tight market. Positioning isn't counted, because it tells you how much of a move is speculation, not whether barrels are short. A stale tile is left out of the count rather than guessed.</p>
+    <ul>
+      <li><a href="https://en.wikipedia.org/wiki/Price_of_oil" target="_blank" rel="noopener">Wikipedia: Price of oil</a></li>
+      <li><a href="https://www.eia.gov/finance/markets/" target="_blank" rel="noopener">EIA: What drives crude oil prices</a></li>
+      <li><a href="https://www.eia.gov/energyexplained/oil-and-petroleum-products/prices-and-outlook.php" target="_blank" rel="noopener">EIA Energy Explained: Oil prices and outlook</a></li>
+    </ul>
+  </div>
+  <div class="xp-card" id="x-price" popover aria-labelledby="x-price-h">
+    <button type="button" class="x" popovertarget="x-price" popovertargetaction="hide" aria-label="Close">×</button>
+    <h3 id="x-price-h">Price</h3>
+    <p>WTI (delivered at Cushing, Oklahoma) and Brent (North Sea) are the two benchmark crudes that most other oil is priced against.</p>
+    <p>Brent − WTI compares the world's seaborne price with the US inland one. It widens when US crude can't get to the coast and narrows when exports flow freely. The 3-2-1 crack spread is a rough refinery margin: what 2 barrels of gasoline and 1 of diesel sell for, minus the 3 barrels of crude they're made from. High cracks pay refiners to run hard and buy more crude.</p>
+    <ul>
+      <li><a href="https://en.wikipedia.org/wiki/Benchmark_(crude_oil)" target="_blank" rel="noopener">Wikipedia: Benchmark (crude oil)</a></li>
+      <li><a href="https://www.eia.gov/todayinenergy/detail.php?id=18571" target="_blank" rel="noopener">EIA: Benchmarks play an important role in pricing crude oil</a></li>
+      <li><a href="https://www.cmegroup.com/education/articles-and-reports/introduction-to-crack-spreads.html" target="_blank" rel="noopener">CME Group: Introduction to crack spreads</a></li>
+    </ul>
+  </div>
+  <div class="xp-card" id="x-curve" popover aria-labelledby="x-curve-h">
+    <button type="button" class="x" popovertarget="x-curve" popovertargetaction="hide" aria-label="Close">×</button>
+    <h3 id="x-curve-h">Futures curve</h3>
+    <p>A futures curve shows today's price for WTI delivered in each of the coming months. When the near month costs more than later ones (backwardation), buyers are paying a premium to get oil now, which means stocks are tight. When later months cost more (contango), there's spare oil, and it pays to store it and sell it forward.</p>
+    <p>The M1 − M12 tile measures that slope (M4 when the back months are missing).</p>
+    <ul>
+      <li><a href="https://en.wikipedia.org/wiki/Contango" target="_blank" rel="noopener">Wikipedia: Contango</a></li>
+      <li><a href="https://www.cmegroup.com/education/courses/introduction-to-base-metals/what-is-contango-and-backwardation.html" target="_blank" rel="noopener">CME Group: What is contango and backwardation</a></li>
+      <li><a href="https://www.eia.gov/finance/markets/crudeoil/balance.php" target="_blank" rel="noopener">EIA: What drives crude oil prices: balance</a></li>
+    </ul>
+  </div>
+  <div class="xp-card" id="x-inventories" popover aria-labelledby="x-inventories-h">
+    <button type="button" class="x" popovertarget="x-inventories" popovertargetaction="hide" aria-label="Close">×</button>
+    <h3 id="x-inventories-h">Inventories</h3>
+    <p>Stocks are the buffer between supply and demand. EIA publishes US stocks every Wednesday for the week before.</p>
+    <p>Stocks swing with the seasons (gasoline builds in winter and draws in the summer driving season), so the level alone says little. This panel compares each week with the same week of the past 5 years. Below the band, the buffer is thin: a supply hiccup moves prices more, and the curve usually backwardates. Above the band, oil is looking for somewhere to go. Cushing matters most for WTI, because that's where its futures are delivered.</p>
+    <ul>
+      <li><a href="https://en.wikipedia.org/wiki/Convenience_yield" target="_blank" rel="noopener">Wikipedia: Convenience yield</a></li>
+      <li><a href="https://www.eia.gov/petroleum/supply/weekly/" target="_blank" rel="noopener">EIA: Weekly Petroleum Status Report</a></li>
+      <li><a href="https://www.cmegroup.com/education/courses/learn-about-key-economic-events/understanding-the-oil-data-report.html" target="_blank" rel="noopener">CME Group: Understanding the oil data report</a></li>
+    </ul>
+  </div>
+  <div class="xp-card" id="x-supply" popover aria-labelledby="x-supply-h">
+    <button type="button" class="x" popovertarget="x-supply" popovertargetaction="hide" aria-label="Close">×</button>
+    <h3 id="x-supply-h">Future supply</h3>
+    <p>A rig drills wells. For US shale, the oil follows once those wells are completed, roughly 6–12 months later.</p>
+    <p>Shale wells decline fast, often losing more than half their output in the first year, so production only holds up if drilling continues. A falling rig count is an early warning of slower US output next year, and a rising one of more supply. Each rig now drills far more productive wells than a decade ago, so read the direction of the count rather than its level.</p>
+    <ul>
+      <li><a href="https://en.wikipedia.org/wiki/Tight_oil" target="_blank" rel="noopener">Wikipedia: Tight oil</a></li>
+      <li><a href="https://rigcount.bakerhughes.com/rig-count-faqs" target="_blank" rel="noopener">Baker Hughes: Rig count FAQs</a></li>
+      <li><a href="https://www.eia.gov/petroleum/drilling/faqs.php" target="_blank" rel="noopener">EIA: Drilling productivity FAQs</a></li>
+    </ul>
+  </div>
+  <div class="xp-card" id="x-positioning" popover aria-labelledby="x-positioning-h">
+    <button type="button" class="x" popovertarget="x-positioning" popovertargetaction="hide" aria-label="Close">×</button>
+    <h3 id="x-positioning-h">Positioning</h3>
+    <p>The CFTC's weekly Commitments of Traders report splits open futures contracts by who holds them. Managed money means hedge funds and commodity trading advisers: traders with no physical oil to hedge.</p>
+    <p>Their net long (longs minus shorts), as a share of all open contracts, shows how much speculative money is betting on higher prices. At an extreme the trade is crowded: few new buyers are left, and an unwind can move the price sharply whatever the fundamentals say. Positions are taken on Tuesday and published on Friday.</p>
+    <ul>
+      <li><a href="https://en.wikipedia.org/wiki/Commitments_of_Traders" target="_blank" rel="noopener">Wikipedia: Commitments of Traders</a></li>
+      <li><a href="https://www.cftc.gov/MarketReports/CommitmentsofTraders/DisaggregatedExplanatoryNotes/index.htm" target="_blank" rel="noopener">CFTC: Disaggregated COT explanatory notes</a></li>
+      <li><a href="https://www.eia.gov/finance/markets/crudeoil/financial_markets.php" target="_blank" rel="noopener">EIA: What drives crude oil prices: financial markets</a></li>
+    </ul>
   </div>
 
   <footer>
@@ -548,6 +631,27 @@ footer p { margin: 0; max-width: 100ch; }
     .then(async r => { const body = await r.json(); if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`); return body; })
     .then(render)
     .catch(e => { $('asof').textContent = ''; const n = $('notice'); n.hidden = false; n.innerHTML = `<strong>Board unavailable.</strong> ${esc(e.message)}`; });
+})();
+
+// Explainer popovers open just under the heading that was clicked, and above it when there's no room below.
+(() => {
+  let from = null;
+  document.addEventListener('click', e => { const b = e.target.closest('button.xp'); if (b) from = b; });
+  document.querySelectorAll('.xp-card').forEach(card => {
+    const btn = () => document.querySelector(`button.xp[popovertarget="${card.id}"]`);
+    card.addEventListener('beforetoggle', e => {
+      if (e.newState !== 'open') return;
+      const r = (from || btn()).getBoundingClientRect(), w = Math.min(420, innerWidth - 32);
+      card.style.left = `${scrollX + Math.max(16, Math.min(r.left, innerWidth - w - 16))}px`;
+      card.style.top = `${scrollY + r.bottom + 6}px`;
+    });
+    card.addEventListener('toggle', e => {
+      btn().setAttribute('aria-expanded', String(e.newState === 'open'));
+      if (e.newState !== 'open') return;
+      const r = (from || btn()).getBoundingClientRect(), h = card.offsetHeight;
+      if (r.bottom + 6 + h > innerHeight - 16 && r.top - 6 - h >= 16) card.style.top = `${scrollY + r.top - 6 - h}px`;
+    });
+  });
 })();
 </script>
 </body>
